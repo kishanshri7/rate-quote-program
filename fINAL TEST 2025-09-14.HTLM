@@ -1,0 +1,3250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overland West - Rate Quote System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .gradient-bg { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    .glass-card { 
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(15px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      transition: all 0.3s ease;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4); }
+    .step-active { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+    .step-completed { background: #10b981; color: white; }
+    .step-inactive { background: #d1d5db; color: #6b7280; }
+    .service-card { 
+      background: rgba(255, 255, 255, 0.8);
+      border: 2px solid transparent;
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+    .service-card:hover { border-color: #6366f1; transform: translateY(-2px); }
+    .service-card.selected { border-color: #6366f1; background: rgba(99, 102, 241, 0.1); }
+    .input-field {
+      border: 2px solid #e5e7eb;
+      transition: all 0.3s ease;
+      background: rgba(255, 255, 255, 0.9);
+    }
+    .input-field:focus {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
+      outline: none;
+    }
+    .notification {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      padding: 1rem 2rem;
+      border-radius: 0.5rem;
+      color: white;
+      font-weight: 500;
+      z-index: 1000;
+      animation: slideIn 0.3s ease-out;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(100px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .sticky-quote {
+      position: sticky;
+      top: 20px;
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+    }
+    .quote-panel {
+      background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+      border: 2px solid #cbd5e1;
+    }
+    .editable-field {
+      background: #fef3c7;
+      border: 1px dashed #f59e0b;
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .editable-field:hover {
+      background: #fde68a;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; }
+    }
+    @media (max-width: 768px) {
+      .sticky-quote {
+        position: relative;
+        top: 0;
+        max-height: none;
+      }
+    }
+    .tab-content {
+      animation: fadeIn 0.3s ease-in-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .route-switch-btn {
+      transition: all 0.3s ease;
+    }
+    .route-switch-btn:hover {
+      transform: scale(1.1);
+    }
+    .route-switch-btn:hover svg {
+      transform: rotate(180deg);
+    }
+    .auto-save-indicator {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: rgba(0, 0, 0, 0.8);
+      color: white;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      z-index: 1000;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .auto-save-indicator.show {
+      opacity: 1;
+    }
+    .quote-update-animation {
+      animation: quoteUpdate 0.5s ease-in-out;
+    }
+    @keyframes quoteUpdate {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.02); }
+      100% { transform: scale(1); }
+    }
+    .toggle-switch {
+      position: relative;
+    }
+    .toggle-dot {
+      top: 2px;
+      left: 2px;
+    }
+    #manualOverrideToggle:checked + .toggle-switch {
+      background-color: #ea580c;
+    }
+    #manualOverrideToggle:checked + .toggle-switch .toggle-dot {
+      transform: translateX(20px) translateY(2px);
+    }
+  </style>
+</head>
+<body class="gradient-bg min-h-screen">
+ 
+  <!-- Auto-save Indicator -->
+  <div id="autoSaveIndicator" class="auto-save-indicator">
+    <span id="autoSaveText">💾 Auto-saved</span>
+  </div>
+
+  <!-- Recovery Modal -->
+  <div id="recoveryModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div class="bg-white rounded-2xl p-8 max-w-md mx-4 shadow-2xl">
+      <div class="text-center">
+        <div class="text-6xl mb-4">🔄</div>
+        <h3 class="text-2xl font-bold text-gray-800 mb-4">Recover Unsaved Data?</h3>
+        <p class="text-gray-600 mb-6">We found unsaved form data from your previous session. Would you like to recover it?</p>
+        <div class="flex space-x-4">
+          <button onclick="recoverData()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-semibold">
+            Recover Data
+          </button>
+          <button onclick="discardRecovery()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-semibold">
+            Start Fresh
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Quote Options Modal -->
+  <div id="newQuoteModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div class="bg-white rounded-2xl p-8 max-w-md mx-4 shadow-2xl">
+      <div class="text-center">
+        <div class="text-6xl mb-4">🆕</div>
+        <h3 class="text-2xl font-bold text-gray-800 mb-4">Start New Quote</h3>
+        <p class="text-gray-600 mb-6">How would you like to proceed with the new quote?</p>
+        <div class="space-y-3">
+          <button onclick="newQuoteOption('fresh')" data-keep-enabled class="w-full bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg font-semibold">
+            🆕 Start Completely Fresh
+          </button>
+          <button onclick="newQuoteOption('retain')" data-keep-enabled class="w-full bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-semibold">
+            👤 Retain Customer Info Only
+          </button>
+          <button onclick="newQuoteOption('cancel')" data-keep-enabled class="w-full bg-gray-500 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-semibold">
+            ❌ Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rate Lock Warning Modal -->
+  <div id="rateLockModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+    <div class="bg-white rounded-2xl p-8 max-w-md mx-4 shadow-2xl">
+      <div class="text-center">
+        <div class="text-6xl mb-4">🔒</div>
+        <h3 class="text-2xl font-bold text-gray-800 mb-4">Lock Rates for Quote?</h3>
+        <p class="text-gray-600 mb-6">This will lock all current rates and disable form editing. You won't be able to make changes after this action.</p>
+        <div class="space-y-3">
+          <button onclick="confirmRateLock()" class="w-full bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded-lg font-semibold">
+            🔒 Lock Rates & Continue
+          </button>
+          <button onclick="cancelRateLock()" class="w-full bg-gray-500 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-semibold">
+            ❌ Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+ 
+  <div class="container mx-auto px-4 py-8 max-w-7xl">
+   
+    <!-- Header -->
+    <div class="text-center mb-8">
+      <img src="https://i.postimg.cc/CxDsggbg/olw-pdf.png" alt="Overland West Logo" class="h-20 w-auto mx-auto mb-4">
+      <h1 class="text-4xl font-bold text-white mb-2">Rate Quote System</h1>
+      <div class="text-sm text-white opacity-75">
+        💡 Tip: Use Ctrl+S to generate quote, Ctrl+N for new quote
+      </div>
+    </div>
+
+    <!-- Search Request Section -->
+    <div class="mb-8">
+      <div class="glass-card rounded-3xl p-6 shadow-2xl max-w-2xl mx-auto">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center cursor-pointer" onclick="scrollToSection('basic-info')">🔍 Search Request</h2>
+       
+        <div class="flex space-x-4">
+          <div class="flex-1">
+            <label class="block text-sm font-semibold text-gray-700 mb-2">Search by Request #</label>
+            <input 
+              type="text" 
+              id="searchRequestId" 
+              placeholder="Enter Request # (e.g., 12345)" 
+              class="w-full input-field rounded-xl p-4" 
+              maxlength="5"
+              oninput="this.value = this.value.replace(/[^0-9]/g, '').substring(0, 5)"
+            >
+          </div>
+          <div class="flex items-end">
+            <button 
+              onclick="searchRequest()" 
+              id="searchBtn"
+              class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-xl font-semibold flex items-center space-x-2"
+            >
+              <span>🔍</span>
+              <span>Search</span>
+            </button>
+          </div>
+        </div>
+       
+        <div id="searchResults" class="mt-4"></div>
+      </div>
+    </div>
+
+    <!-- Data Loaded Banner (Hidden by default) -->
+    <div id="dataLoadedBanner" class="hidden mb-8">
+      <div class="bg-green-100 border-2 border-green-300 rounded-2xl p-4 max-w-4xl mx-auto">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center space-x-3">
+            <span class="text-green-600 text-2xl">✅</span>
+            <div>
+              <div class="font-bold text-green-800" id="loadedRequestNumber">Data loaded from Request #</div>
+              <div class="text-sm text-green-700">Review the information below and click "Generate Quote" when ready</div>
+            </div>
+          </div>
+          <button onclick="clearLoadedData()" class="text-green-600 hover:text-green-800 font-medium text-sm">
+            Clear & Start Fresh
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rate Locked Banner (Hidden by default) -->
+    <div id="rateLockedBanner" class="hidden mb-8">
+      <div class="bg-red-100 border-2 border-red-300 rounded-2xl p-4 max-w-4xl mx-auto">
+        <div class="flex items-center justify-center space-x-3">
+          <span class="text-red-600 text-2xl">🔒</span>
+          <div class="text-center">
+            <div class="font-bold text-red-800">RATE LOCKED</div>
+            <div class="text-sm text-red-700">All form fields and rates are locked for this quote</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+             
+      <!-- Main Form Container -->
+      <div class="lg:col-span-2">
+        <div class="glass-card rounded-3xl p-8 shadow-2xl">
+         
+          <!-- Basic Information -->
+          <div id="basic-info" class="mb-12">
+            <h2 class="text-3xl font-bold text-gray-800 mb-8 text-center cursor-pointer" onclick="scrollToSection('package-details')">📋 Basic Information</h2>
+           
+            <div class="space-y-6">
+              <!-- Customer Section -->
+              <div class="bg-gray-50 rounded-2xl p-6 relative">
+                  <h3 class="text-xl font-semibold text-gray-800 mb-4">👤 Customer</h3>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div>
+                          <label for="customerName" class="block text-sm font-semibold text-gray-700 mb-2">Customer Name</label>
+                          <input type="text" id="customerName" placeholder="Enter customer name" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase(); searchCustomer(this);">
+                      </div>
+                      <div>
+                          <label for="customerNumber" class="block text-sm font-semibold text-gray-700 mb-2">Customer Number</label>
+                          <input type="text" id="customerNumber" placeholder="Enter or search number" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase(); searchCustomer(this);">
+                          <div id="customerValidation" class="mt-2 text-sm"></div>
+                      </div>
+                  </div>
+                  <!-- Shared Search Results Dropdown -->
+                  <div id="customerSearchResults" class="absolute z-20 w-full bg-white border border-gray-300 rounded-lg shadow-lg mt-1 hidden max-h-60 overflow-y-auto"></div>
+              </div>
+
+              <!-- Shipment Type -->
+              <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-3">Shipment Type <span class="text-red-500">*</span></label>
+                <div class="flex space-x-6">
+                  <label class="flex items-center space-x-2 cursor-pointer">
+                    <input type="radio" id="prepaid" name="shipmentType" value="prepaid" class="w-4 h-4 text-indigo-600" onchange="updateQuote();" required>
+                    <span class="text-gray-700">Prepaid</span>
+                  </label>
+                  <label class="flex items-center space-x-2 cursor-pointer">
+                    <input type="radio" id="collect" name="shipmentType" value="collect" class="w-4 h-4 text-indigo-600" onchange="updateQuote();" required>
+                    <span class="text-gray-700">Collect</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Route Information -->
+              <div class="bg-blue-50 rounded-2xl p-6">
+                <h3 class="text-xl font-semibold text-gray-800 mb-4">🗺️ Route Information</h3>
+               
+                <div class="relative">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Origin City <span class="text-red-500">*</span></label>
+                      <input type="text" id="originCity" placeholder="Origin City" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase(); updateQuote();" required>
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Destination City <span class="text-red-500">*</span></label>
+                      <input type="text" id="destinationCity" placeholder="Destination City" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase(); updateQuote();" required>
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Origin Province <span class="text-red-500">*</span></label>
+                      <select id="originProvince" class="w-full input-field rounded-xl p-4" onchange="updateQuote();" required>
+                        <option value="">Select Province</option>
+                        <option value="AB">Alberta</option>
+                        <option value="BC">British Columbia</option>
+                        <option value="MB">Manitoba</option>
+                        <option value="NB">New Brunswick</option>
+                        <option value="NL">Newfoundland and Labrador</option>
+                        <option value="NS">Nova Scotia</option>
+                        <option value="ON">Ontario</option>
+                        <option value="PE">Prince Edward Island</option>
+                        <option value="QC">Quebec</option>
+                        <option value="SK">Saskatchewan</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Destination Province <span class="text-red-500">*</span></label>
+                      <select id="destinationProvince" class="w-full input-field rounded-xl p-4" onchange="updateQuote();" required>
+                        <option value="">Select Province</option>
+                        <option value="AB">Alberta</option>
+                        <option value="BC">British Columbia</option>
+                        <option value="MB">Manitoba</option>
+                        <option value="NB">New Brunswick</option>
+                        <option value="NL">Newfoundland and Labrador</option>
+                        <option value="NS">Nova Scotia</option>
+                        <option value="ON">Ontario</option>
+                        <option value="PE">Prince Edward Island</option>
+                        <option value="QC">Quebec</option>
+                        <option value="SK">Saskatchewan</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Origin Address</label>
+                      <input type="text" id="originAddress" placeholder="Origin Address (Optional)" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase(); updateQuote();">
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Destination Address</label>
+                      <input type="text" id="destinationAddress" placeholder="Destination Address (Optional)" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase(); updateQuote();">
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Origin Postal Code</label>
+                      <input type="text" id="originPostal" placeholder="Origin Postal Code (Optional)" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase(); updateQuote();">
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Destination Postal Code</label>
+                      <input type="text" id="destinationPostal" placeholder="Destination Postal Code (Optional)" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase(); updateQuote();">
+                    </div>
+                  </div>
+                 
+                  <!-- Route Switch Button -->
+                  <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-10">
+                    <button type="button" onclick="switchRoute()" class="route-switch-btn bg-white hover:bg-blue-50 border-2 border-blue-400 rounded-full p-3 shadow-lg" title="Switch Origin and Destination">
+                      <svg class="w-6 h-6 text-blue-600 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m0-4l4-4"></path>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <!-- View on Map Button -->
+                <div class="mt-4 text-center">
+                    <button onclick="viewRouteOnMap()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-semibold flex items-center justify-center space-x-2 w-full md:w-auto mx-auto">
+                        <span>🌍</span>
+                        <span>View Route on Map</span>
+                    </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Package Details -->
+          <div id="package-details" class="mb-12">
+            <h2 class="text-3xl font-bold text-gray-800 mb-8 text-center cursor-pointer" onclick="scrollToSection('services')">📦 Package Details</h2>
+           
+            <div class="space-y-6">
+              <!-- Weight & Commodity -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-3">Ship Weight <span class="text-red-500">*</span></label>
+                  <div class="flex space-x-2">
+                    <input type="number" id="shipWeight" placeholder="Weight" min="0.1" step="0.1" class="flex-1 input-field rounded-xl p-4" oninput="updateQuote();" required>
+                    <select id="weightUnit" class="input-field rounded-xl p-4" onchange="updateQuote();">
+                      <option value="LBS">LBS</option>
+                      <option value="KGS">KGS</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-3">Commodity Description <span class="text-red-500">*</span></label>
+                  <input type="text" id="commodity" placeholder="Describe what you're shipping" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase();" required>
+                </div>
+              </div>
+
+              <!-- Multi-row Dimensions Calculator -->
+              <div class="bg-orange-50 rounded-2xl p-6">
+                <h3 class="text-xl font-semibold text-gray-800 mb-4">📏 Package Dimensions (Inches)</h3>
+               
+                <div class="bg-white rounded-xl p-4">
+                  <div class="grid grid-cols-6 gap-2 text-xs font-semibold text-gray-600 mb-3">
+                    <div>Pieces</div>
+                    <div>Length</div>
+                    <div>Width</div>
+                    <div>Height</div>
+                    <div>Unit</div>
+                    <div></div>
+                  </div>
+                 
+                  <div id="dimensionContainer" class="space-y-3">
+                    <div class="dimension-row grid grid-cols-6 gap-2 items-center">
+                      <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+                        <option value="SKD">SKD</option>
+                        <option value="BDL">BDL</option>
+                        <option value="CRT">CRT</option>
+                        <option value="ITM">ITM</option>
+                      </select>
+                      <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+                    </div>
+                    <div class="dimension-row grid grid-cols-6 gap-2 items-center">
+                      <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+                        <option value="SKD">SKD</option>
+                        <option value="BDL">BDL</option>
+                        <option value="CRT">CRT</option>
+                        <option value="ITM">ITM</option>
+                      </select>
+                      <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+                    </div>
+                    <div class="dimension-row grid grid-cols-6 gap-2 items-center">
+                      <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+                        <option value="SKD">SKD</option>
+                        <option value="BDL">BDL</option>
+                        <option value="CRT">CRT</option>
+                        <option value="ITM">ITM</option>
+                      </select>
+                      <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+                    </div>
+                    <div class="dimension-row grid grid-cols-6 gap-2 items-center">
+                      <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+                      <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+                        <option value="SKD">SKD</option>
+                        <option value="BDL">BDL</option>
+                        <option value="CRT">CRT</option>
+                        <option value="ITM">ITM</option>
+                      </select>
+                      <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+                    </div>
+                  </div>
+                 
+                  <button type="button" onclick="addDimensionRow()" class="mt-4 bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200 hover:shadow-lg">
+                    ➕ Add Package
+                  </button>
+                </div>
+               
+                <!-- Cubic Feet Display -->
+                <div class="mt-4">
+                  <label class="block text-sm font-semibold text-gray-700 mb-3">Cubic Feet (Auto-calculated)</label>
+                  <input type="number" id="cubicFeet" readonly class="w-full input-field rounded-xl p-4 bg-gray-100">
+                </div>
+              </div>
+
+              <!-- Linear Feet Warning -->
+              <div id="lfWarning" class="hidden bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded-lg mt-6">
+                <p class="font-bold">High Volume Shipment</p>
+                <p>This shipment's volume is over 500 cubic feet. Linear feet charges may be applicable.</p>
+              </div>
+
+              <!-- Linear Feet Section -->
+              <div id="linear-feet" class="mt-6">
+                <div class="flex items-center justify-between cursor-pointer mb-4" onclick="toggleLinearFeet()">
+                  <h3 class="text-xl font-semibold text-gray-800">📏 Linear Feet</h3>
+                  <span id="lf-arrow" class="text-gray-600 text-2xl transform transition-transform duration-300">▼</span>
+                </div>
+                <div id="linear-feet-content" class="hidden bg-blue-50 rounded-2xl p-6">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Linear Feet (LF)</label>
+                      <input type="number" id="linearFeetInput" placeholder="Enter LF" min="0" step="0.1" class="w-full input-field rounded-xl p-3" oninput="updateQuote()">
+                    </div>
+                    <div>
+                      <label class="block text-sm font-medium text-gray-700 mb-2">Rate per LF (CAD)</label>
+                      <input type="number" id="ratePerLF" value="1000" min="0" step="0.01" class="w-full input-field rounded-xl p-3" oninput="updateQuote()">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Additional Services -->
+          <div id="services" class="mb-12">
+            <div class="flex items-center justify-between cursor-pointer mb-6" onclick="toggleAllServices()">
+              <h2 class="text-3xl font-bold text-gray-800 cursor-pointer" onclick="scrollToSection('contact-info')">🛠️ Additional Services</h2>
+              <span id="services-arrow" class="text-gray-600 text-2xl transform transition-transform duration-300">▼</span>
+            </div>
+           
+            <div id="all-services" class="hidden">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Pickup Services (8) -->
+                <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6">
+                  <h4 class="font-bold text-gray-800 text-lg mb-4">🚛 Pickup Services</h4>
+                  <div class="space-y-2">
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Alternate Floor Pickup" class="w-4 h-4 text-indigo-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Alternate Floor Pickup</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Appointment Pickup" class="w-4 h-4 text-indigo-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Appointment Pickup</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Flat Deck Pickup" class="w-4 h-4 text-indigo-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Flat Deck Pickup</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Inside Pickup" class="w-4 h-4 text-indigo-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Inside Pickup</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Jobsite Pickup" class="w-4 h-4 text-indigo-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Jobsite Pickup</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Mail Pickup" class="w-4 h-4 text-indigo-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Mail Pickup</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Power Tailgate Pickup" class="w-4 h-4 text-indigo-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Power Tailgate Pickup</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Residential Pickup" class="w-4 h-4 text-indigo-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Residential Pickup</span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Delivery Services (9) -->
+                <div class="bg-gradient-to-br from-purple-50 to-pink-50 rounded-2xl p-6">
+                  <h4 class="font-bold text-gray-800 text-lg mb-4">🏠 Delivery Services</h4>
+                  <div class="space-y-2">
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Alternate Floor Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Alternate Floor Delivery</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Appointment Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Appointment Delivery</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Flat Deck Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Flat Deck Delivery</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Inside Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Inside Delivery</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Jobsite Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Jobsite Delivery</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Mail Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Mail Delivery</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Notify Prior to Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Notify Prior to Delivery</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Power Tailgate Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Power Tailgate Delivery</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Residential Delivery" class="w-4 h-4 text-purple-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Residential Delivery</span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- General Services (7) -->
+                <div class="bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl p-6">
+                  <h4 class="font-bold text-gray-800 text-lg mb-4">⭐ General Services</h4>
+                  <div class="space-y-2">
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Cannabis" class="w-4 h-4 text-green-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Cannabis</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Dangerous Goods" class="w-4 h-4 text-green-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Dangerous Goods</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Heat" class="w-4 h-4 text-green-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Heat</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Over Length 120\"-228\"" class="w-4 h-4 text-green-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Over Length 120"-228"</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Over Length 229\" or More" class="w-4 h-4 text-green-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Over Length 229" or More</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Prebooked Appointment" class="w-4 h-4 text-green-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Prebooked Appointment</span>
+                    </label>
+                    <label class="service-card rounded-lg p-3 flex items-center space-x-2">
+                      <input type="checkbox" name="services" value="Tarp" class="w-4 h-4 text-green-600 rounded" onchange="updateServices()">
+                      <span class="text-sm">Tarp</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Contact Information -->
+          <div id="contact-info" class="mb-12">
+            <h2 class="text-3xl font-bold text-gray-800 mb-8 text-center">👤 Contact Information</h2>
+           
+            <div class="max-w-2xl mx-auto space-y-6">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-2">Full Name <span class="text-red-500">*</span></label>
+                  <input type="text" id="fullName" placeholder="Full Name" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()" required>
+                </div>
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-2">Email Address <span class="text-red-500">*</span></label>
+                  <div class="space-y-3">
+                    <div class="flex items-center space-x-2">
+                      <input type="email" id="email" placeholder="Primary Email Address" class="flex-1 input-field rounded-xl p-4" required>
+                      <button type="button" onclick="toggleAdditionalEmails()" id="addEmailBtn" class="text-blue-600 hover:text-blue-800 font-medium text-sm whitespace-nowrap">
+                        + Add Recipients
+                      </button>
+                    </div>
+                   
+                    <div id="additionalEmails" class="hidden space-y-2">
+                      <div class="text-xs text-gray-600 mb-2">Additional Recipients:</div>
+                      <div id="emailContainer" class="space-y-2">
+                        <!-- Additional email fields will be added here -->
+                      </div>
+                      <button type="button" onclick="addEmailField()" class="text-blue-600 hover:text-blue-800 font-medium text-sm">
+                        + Add Another Email
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-2">Phone Number <span class="text-red-500">*</span></label>
+                  <input type="tel" id="phone" placeholder="Phone Number" class="w-full input-field rounded-xl p-4" pattern="[0-9\-\+\(\)\s]*" oninput="this.value = this.value.replace(/[^0-9\-\+\(\)\s]/g, '')" required>
+                </div>
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-2">Company Name</label>
+                  <input type="text" id="company" placeholder="Company Name (Optional)" class="w-full input-field rounded-xl p-4 uppercase" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()">
+                </div>
+              </div>
+             
+              <textarea id="specialInstructions" class="w-full input-field rounded-xl p-4 h-32 resize-none uppercase" style="text-transform: uppercase;" placeholder="Special instructions or notes for handling your shipment..." oninput="this.value = this.value.toUpperCase()"></textarea>
+            </div>
+          </div>
+
+          <!-- Generate Quote Button -->
+          <div class="text-center mt-12 pt-8 border-t border-gray-200">
+            <p class="text-sm text-gray-600 mb-4">
+              <span class="text-red-500">*</span> Required fields must be completed to generate quote
+            </p>
+            <button onclick="generateFinalQuote()" class="btn-primary px-12 py-4 text-white rounded-xl font-semibold text-lg">
+              🚀 Generate Quote
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sticky Quote Panel -->
+      <div class="lg:col-span-1">
+        <div class="sticky-quote">
+          <div id="quotePanel" class="quote-panel rounded-3xl p-6 shadow-2xl">
+            <h3 class="text-2xl font-bold text-gray-800 mb-4 text-center">💰 Quote Summary</h3>
+           
+            <!-- Quote Reference Information -->
+            <div id="quoteReference" class="bg-white rounded-xl p-4 mb-6 shadow-sm border-2 border-blue-200">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                <div>
+                  <span class="text-gray-600 font-medium">Quote #:</span>
+                  <span id="quoteNumber" class="font-bold text-blue-600 ml-2">-</span>
+                </div>
+                <div>
+                  <span class="text-gray-600 font-medium">Date:</span>
+                  <span id="quoteDate" class="font-bold text-gray-800 ml-2">-</span>
+                </div>
+              </div>
+            </div>
+           
+            <!-- Tariff Override Section -->
+            <div class="bg-yellow-50 rounded-xl p-4 border-2 border-yellow-200 mb-4">
+              <h4 class="font-bold text-gray-800 mb-3 flex items-center">
+                <span class="text-yellow-600 mr-2">⚙️</span>
+                Tariff Override
+              </h4>
+              <div class="space-y-3">
+                <div class="relative">
+                  <input 
+                    type="text" 
+                    id="generalTariff" 
+                    placeholder="Enter tariff code (e.g., TARIFF1)" 
+                    class="w-full input-field rounded-lg p-3 text-sm uppercase" 
+                    style="text-transform: uppercase;" 
+                    oninput="this.value = this.value.toUpperCase(); validateTariffSelection()"
+                    onfocus="showTariffDropdown()"
+                    onblur="hideTariffDropdown()"
+                  >
+                 
+                  <!-- Tariff Dropdown -->
+                  <div id="tariffDropdown" class="hidden absolute top-full left-0 right-0 bg-white border border-gray-300 rounded-lg shadow-lg z-10 mt-1 max-h-48 overflow-y-auto">
+                    <div class="tariff-option p-3 hover:bg-gray-50 cursor-pointer border-b" onclick="selectTariff('STANDARD', 'STANDARD - Default Rates')">
+                      <div class="font-medium text-sm">STANDARD</div>
+                      <div class="text-xs text-gray-600">Default Rates - $0.85/lb, $12.50/ft³</div>
+                    </div>
+                    <div class="tariff-option p-3 hover:bg-gray-50 cursor-pointer border-b" onclick="selectTariff('TARIFF1', 'TARIFF1 - Premium Tariff')">
+                      <div class="font-medium text-sm">TARIFF1</div>
+                      <div class="text-xs text-gray-600">Premium Tariff - $0.65/lb, $9.75/ft³</div>
+                    </div>
+                    <div class="tariff-option p-3 hover:bg-gray-50 cursor-pointer border-b" onclick="selectTariff('TARIFF2', 'TARIFF2 - Standard Tariff')">
+                      <div class="font-medium text-sm">TARIFF2</div>
+                      <div class="text-xs text-gray-600">Standard Tariff - $0.75/lb, $11.25/ft³</div>
+                    </div>
+                    <div class="tariff-option p-3 hover:bg-gray-50 cursor-pointer border-b" onclick="selectTariff('TARIFF3', 'TARIFF3 - Express Tariff')">
+                      <div class="font-medium text-sm">TARIFF3</div>
+                      <div class="text-xs text-gray-600">Express Tariff - $0.95/lb, $14.25/ft³</div>
+                    </div>
+                    <div class="tariff-option p-3 hover:bg-gray-50 cursor-pointer" onclick="selectTariff('TARIFF4', 'TARIFF4 - Economy Tariff')">
+                      <div class="font-medium text-sm">TARIFF4</div>
+                      <div class="text-xs text-gray-600">Economy Tariff - $0.55/lb, $8.25/ft³</div>
+                    </div>
+                  </div>
+                </div>
+               
+                <div id="tariffStatus" class="text-sm"></div>
+
+                <div>
+                  <label class="block text-sm font-semibold text-gray-700 mb-2">Density</label>
+                  <input type="number" id="densityFactor" value="10" min="1" step="0.1" class="w-full input-field rounded-lg p-3 text-sm" oninput="updateQuote();">
+                </div>
+               
+                <div class="flex space-x-2">
+                  <button onclick="applyGeneralTariff()" class="flex-1 bg-yellow-600 hover:bg-yellow-700 text-white px-3 py-2 rounded-lg text-sm font-semibold">
+                    Apply Tariff
+                  </button>
+                  <button onclick="clearTariffOverride()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white px-3 py-2 rounded-lg text-sm font-semibold">
+                    Clear Override
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Internal Notes Section -->
+            <div class="mb-4 bg-yellow-50 rounded-xl p-4 border-2 border-yellow-200">
+                <div class="flex items-center justify-between cursor-pointer" onclick="toggleInternalNotes()">
+                    <h4 class="font-bold text-gray-800 flex items-center">
+                        <span class="mr-2">📝</span>
+                        Internal Notes
+                    </h4>
+                    <span id="internalNotes-arrow" class="text-gray-600 text-2xl transform transition-transform duration-300">▼</span>
+                </div>
+                <div id="internalNotes-content" class="hidden mt-2">
+                    <textarea id="internalNotes" class="w-full input-field rounded-xl p-3 h-24 resize-none uppercase" style="text-transform: uppercase;" placeholder="Enter internal notes here..."></textarea>
+                </div>
+            </div>
+           
+            <div id="quoteContent" class="space-y-4">
+              <div class="text-center text-gray-500 py-8">
+                <div class="text-4xl mb-4">📋</div>
+                <p>Fill out the form to see the quote</p>
+              </div>
+            </div>
+           
+            <div id="quoteActions" class="hidden mt-6 space-y-3">
+              <button onclick="showRateLockWarning('download')" data-keep-enabled class="w-full bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-semibold flex items-center justify-center space-x-2">
+                <span>📄</span><span>Download PDF</span>
+              </button>
+              <button onclick="showRateLockWarning('email')" data-keep-enabled class="w-full bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg font-semibold flex items-center justify-center space-x-2">
+                <span>📧</span><span>Email Quote</span>
+              </button>
+              <button onclick="startNewQuote()" data-keep-enabled class="w-full bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-lg font-semibold flex items-center justify-center space-x-2">
+                <span>🆕</span><span>Start New Quote</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Global Variables
+    const DEFAULT_FUEL_SURCHARGE_PERCENT = 7.0;
+    let selectedServices = [];
+    let quoteData = {};
+    let currentQuoteNumber = null;
+    let generalTariffOverride = null;
+    let additionalEmailsVisible = false;
+    let emailFieldCounter = 0;
+    let isDataLoadedFromSearch = false;
+    let loadedRequestId = null;
+    let isManualOverride = false;
+    let manualQuoteData = {};
+    let savedManualData = {};
+    let isRateLocked = false;
+    let autoSaveInterval = null;
+    let lastAutoSave = null;
+    let pendingRateLockAction = null;
+    let validatedCustomerTariff = null;
+
+    // Customer Database for Live Search
+    const customerDatabase = [
+      { number: '7000245', name: 'TST-CF EXPRESS', tariff: 'tariff1' },
+      { number: '6103930', name: 'SCHNEIDER ELECTRIC', tariff: 'tariff2' },
+      { number: '7001177', name: 'CANADIAN TIRE CORP LTD', tariff: 'tariff1' },
+      { number: '6103430', name: 'FGL SPORTS LTD', tariff: 'tariff3' },
+      { number: '6100256', name: 'MARK\'S WORK WEARHOUSE', tariff: 'tariff1' },
+      { number: '7000318', name: 'YRC FREIGHT CANADA', tariff: 'tariff2' },
+      { number: 'EAP005', name: 'EXPRESS AUTO PARTS (CTC DEDICA', tariff: 'tariff1' },
+      { number: 'CLU001', name: 'CLUB COFFEE LP', tariff: 'tariff2' },
+      { number: 'SDE002', name: 'SCHNEIDER ELECTRIC', tariff: 'tariff2' },
+      { number: 'RBI001', name: 'ROBERT BOSCH INC (RBCA DIVISIO', tariff: 'tariff1' },
+      { number: 'SNG001', name: 'SPORTING LIFE', tariff: 'tariff3' },
+      { number: 'CCP001', name: 'CANADA CARTAGE SYSTEM LP', tariff: 'tariff1' },
+      { number: 'HAM002', name: 'DELTA TRANSFORMERS', tariff: 'tariff2' },
+      { number: 'CTC002', name: 'CDN TIRE - PARTY CITY', tariff: 'tariff1' },
+      { number: 'HAM001', name: 'HAMMOND POWER SOLUTIONS', tariff: 'tariff1' }
+    ];
+
+    // Mock Database for Request Search
+    const mockRequestDatabase = {
+      '12345': {
+        customerNumber: '7000245',
+        shipmentType: 'prepaid',
+        originAddress: '1234 INDUSTRIAL BLVD',
+        originCity: 'CALGARY',
+        originProvince: 'AB',
+        originPostal: 'T2E 7H7',
+        destinationAddress: '5678 WAREHOUSE ST',
+        destinationCity: 'VANCOUVER',
+        destinationProvince: 'BC',
+        destinationPostal: 'V6B 2K9',
+        weight: '2500',
+        weightUnit: 'LBS',
+        commodity: 'AUTOMOTIVE PARTS',
+        dimensions: [
+          { pieces: 5, length: 48, width: 40, height: 36, unit: 'SKD' },
+          { pieces: 3, length: 60, width: 48, height: 42, unit: 'CRT' }
+        ],
+        services: ['Inside Pickup', 'Residential Delivery', 'Appointment Delivery'],
+        fullName: 'JOHN SMITH',
+        email: 'john.smith@autoparts.com',
+        phone: '403-555-0123',
+        company: 'CALGARY AUTO PARTS LTD',
+        specialInstructions: 'FRAGILE ITEMS - HANDLE WITH CARE. DELIVERY BETWEEN 9AM-5PM ONLY.',
+        submittedDate: '2024-01-15'
+      },
+      '23456': {
+        customerNumber: '',
+        shipmentType: 'collect',
+        originAddress: '',
+        originCity: 'TORONTO',
+        originProvince: 'ON',
+        originPostal: '',
+        destinationAddress: '9876 BUSINESS PARK DR',
+        destinationCity: 'EDMONTON',
+        destinationProvince: 'AB',
+        destinationPostal: 'T6E 5R4',
+        weight: '1800',
+        weightUnit: 'LBS',
+        commodity: 'OFFICE FURNITURE',
+        dimensions: [
+          { pieces: 12, length: 72, width: 36, height: 30, unit: 'ITM' }
+        ],
+        services: ['Power Tailgate Delivery', 'Inside Delivery', 'Appointment Delivery'],
+        fullName: 'SARAH JOHNSON',
+        email: 'sarah.johnson@officespace.ca',
+        phone: '416-555-0456',
+        company: 'OFFICE SPACE SOLUTIONS INC',
+        specialInstructions: 'SECOND FLOOR DELIVERY REQUIRED. BUILDING HAS FREIGHT ELEVATOR.',
+        submittedDate: '2024-01-18'
+      },
+      '34567': {
+        customerNumber: '6103930',
+        shipmentType: 'prepaid',
+        originAddress: '2468 TECH CENTER WAY',
+        originCity: 'WINNIPEG',
+        originProvince: 'MB',
+        originPostal: 'R3T 2N2',
+        destinationAddress: '1357 COMMERCE BLVD',
+        destinationCity: 'MONTREAL',
+        destinationProvince: 'QC',
+        destinationPostal: 'H3B 4W5',
+        weight: '850',
+        weightUnit: 'KGS',
+        commodity: 'ELECTRONIC EQUIPMENT',
+        dimensions: [
+          { pieces: 2, length: 24, width: 18, height: 12, unit: 'CRT' },
+          { pieces: 1, length: 36, width: 24, height: 18, unit: 'SKD' },
+          { pieces: 4, length: 12, width: 12, height: 8, unit: 'BDL' }
+        ],
+        services: ['Heat', 'Inside Pickup', 'Inside Delivery', 'Notify Prior to Delivery'],
+        fullName: 'MICHAEL CHEN',
+        email: 'mchen@techsolutions.com',
+        phone: '204-555-0789',
+        company: 'TECH SOLUTIONS MANITOBA',
+        specialInstructions: 'TEMPERATURE SENSITIVE - KEEP ABOVE 5°C. SIGNATURE REQUIRED ON DELIVERY.',
+        submittedDate: '2024-01-20'
+      }
+    };
+
+    // Distance multipliers for pricing
+    const distanceMultipliers = {
+      'AB-BC': 1.2, 'AB-ON': 1.5, 'AB-QC': 1.8, 'AB-MB': 1.1,
+      'BC-AB': 1.2, 'BC-ON': 1.8, 'BC-QC': 2.0, 'BC-MB': 1.6,
+      'ON-AB': 1.5, 'ON-BC': 1.8, 'ON-QC': 1.1, 'ON-MB': 1.3,
+      'QC-AB': 1.8, 'QC-BC': 2.0, 'QC-ON': 1.1, 'QC-MB': 1.4,
+      'MB-AB': 1.1, 'MB-BC': 1.6, 'MB-ON': 1.3, 'MB-QC': 1.4,
+      'default': 1.0
+    };
+
+    // General Tariff Rates
+    const generalTariffRates = {
+      'TARIFF1': {
+        name: 'Premium Tariff',
+        baseRatePerLb: 0.65,
+        baseRatePerCubicFt: 9.75,
+        description: 'Premium rates for high-volume customers'
+      },
+      'TARIFF2': {
+        name: 'Standard Tariff',
+        baseRatePerLb: 0.75,
+        baseRatePerCubicFt: 11.25,
+        description: 'Standard commercial rates'
+      },
+      'TARIFF3': {
+        name: 'Express Tariff',
+        baseRatePerLb: 0.95,
+        baseRatePerCubicFt: 14.25,
+        description: 'Express delivery rates'
+      },
+      'TARIFF4': {
+        name: 'Economy Tariff',
+        baseRatePerLb: 0.55,
+        baseRatePerCubicFt: 8.25,
+        description: 'Economy rates for bulk shipments'
+      }
+    };
+
+    // Initialize the application
+    document.addEventListener('DOMContentLoaded', function() {
+      // Initialize auto-save
+      startAutoSave();
+     
+      // Check for recovery data
+      checkForRecoveryData();
+     
+      // Add keyboard shortcuts
+      document.addEventListener('keydown', function(e) {
+        if (e.ctrlKey && e.key === 's') {
+          e.preventDefault();
+          generateFinalQuote();
+        }
+        if (e.ctrlKey && e.key === 'n') {
+          e.preventDefault();
+          startNewQuote();
+        }
+      });
+     
+      // Add click listener to hide customer search results
+      document.addEventListener('click', function(event) {
+        const searchResults = document.getElementById('customerSearchResults');
+        const customerNameInput = document.getElementById('customerName');
+        const customerNumberInput = document.getElementById('customerNumber');
+        if (!searchResults.contains(event.target) && event.target !== customerNameInput && event.target !== customerNumberInput) {
+            searchResults.classList.add('hidden');
+        }
+      });
+
+      // Initialize quote display
+      updateQuote();
+      updateRemoveButtons();
+    });
+
+    // --- Customer Live Search Functions ---
+
+    function searchCustomer(inputElement) {
+        const searchTerm = inputElement.value.toLowerCase();
+        const searchType = inputElement.id === 'customerName' ? 'name' : 'number';
+        const resultsContainer = document.getElementById('customerSearchResults');
+
+        if (searchTerm.length < 1) {
+            resultsContainer.classList.add('hidden');
+            return;
+        }
+
+        const filteredCustomers = customerDatabase.filter(customer => {
+            if (searchType === 'name') {
+                return customer.name.toLowerCase().includes(searchTerm);
+            } else {
+                return customer.number.toLowerCase().includes(searchTerm);
+            }
+        });
+
+        displayCustomerResults(filteredCustomers, searchType, inputElement);
+    }
+
+    function displayCustomerResults(customers, searchType, inputElement) {
+        const resultsContainer = document.getElementById('customerSearchResults');
+        if (customers.length === 0) {
+            resultsContainer.innerHTML = '<div class="p-3 text-gray-500 text-sm">No customers found.</div>';
+        } else {
+            resultsContainer.innerHTML = customers.map(customer => {
+                const displayName = searchType === 'name' 
+                    ? `<span class="font-semibold">${customer.name}</span> (${customer.number})`
+                    : `<span class="font-semibold">${customer.number}</span> (${customer.name})`;
+               
+                // Escape single quotes in customer name for the function call
+                const safeName = customer.name.replace(/'/g, "\\'");
+
+                return `<div class="p-3 hover:bg-gray-100 cursor-pointer border-b last:border-b-0" onclick="selectCustomer('${customer.number}', '${safeName}')">
+                            ${displayName}
+                        </div>`;
+            }).join('');
+        }
+
+        // Position the dropdown below the input field
+        const inputRect = inputElement.getBoundingClientRect();
+        const parentRect = inputElement.closest('.relative').getBoundingClientRect();
+       
+        resultsContainer.style.top = `${inputElement.offsetTop + inputElement.offsetHeight}px`;
+        resultsContainer.style.left = `${inputElement.offsetLeft}px`;
+        resultsContainer.style.width = `${inputElement.offsetWidth}px`;
+       
+        resultsContainer.classList.remove('hidden');
+    }
+
+    function selectCustomer(customerNumber, customerName) {
+        document.getElementById('customerName').value = customerName;
+        document.getElementById('customerNumber').value = customerNumber;
+        document.getElementById('customerSearchResults').classList.add('hidden');
+        validateCustomerNumber();
+    }
+
+
+    // Auto-save Functions
+    function startAutoSave() {
+      autoSaveInterval = setInterval(() => {
+        saveFormData();
+      }, 2000); // Save every 2 seconds
+    }
+
+    function saveFormData() {
+      const formData = collectFormData();
+      if (Object.keys(formData).length > 0) {
+        localStorage.setItem('olw_quote_autosave', JSON.stringify({
+          data: formData,
+          timestamp: Date.now()
+        }));
+        lastAutoSave = Date.now();
+        showAutoSaveIndicator();
+      }
+    }
+
+    function collectFormData() {
+      const data = {};
+     
+      // Basic fields
+      const fields = [
+        'customerName', 'customerNumber', 'originAddress', 'originCity', 'originProvince', 'originPostal',
+        'destinationAddress', 'destinationCity', 'destinationProvince', 'destinationPostal', 'shipWeight', 'weightUnit',
+        'commodity', 'fullName', 'email', 'phone', 'company', 'specialInstructions',
+        'linearFeetInput', 'ratePerLF', 'densityFactor', 'internalNotes'
+      ];
+     
+      fields.forEach(field => {
+        const element = document.getElementById(field);
+        if (element && element.value.trim()) {
+          data[field] = element.value;
+        }
+      });
+     
+      // Shipment type
+      const shipmentType = document.querySelector('input[name="shipmentType"]:checked');
+      if (shipmentType) {
+        data.shipmentType = shipmentType.value;
+      }
+     
+      // Dimensions
+      const dimensions = [];
+      const dimensionRows = document.querySelectorAll('#dimensionContainer .dimension-row');
+      dimensionRows.forEach(row => {
+        const inputs = row.querySelectorAll('.dimension-input');
+        const unit = row.querySelector('.dimension-unit').value;
+        const pieces = parseFloat(inputs[0].value) || 0;
+        const length = parseFloat(inputs[1].value) || 0;
+        const width = parseFloat(inputs[2].value) || 0;
+        const height = parseFloat(inputs[3].value) || 0;
+       
+        if (pieces > 0 && length > 0 && width > 0 && height > 0) {
+          dimensions.push({ pieces, length, width, height, unit });
+        }
+      });
+      if (dimensions.length > 0) {
+        data.dimensions = dimensions;
+      }
+     
+      // Services
+      const services = Array.from(document.querySelectorAll('input[name="services"]:checked')).map(cb => cb.value);
+      if (services.length > 0) {
+        data.services = services;
+      }
+     
+      return data;
+    }
+
+    function showAutoSaveIndicator() {
+      const indicator = document.getElementById('autoSaveIndicator');
+      const text = document.getElementById('autoSaveText');
+     
+      text.textContent = '💾 Auto-saved';
+      indicator.classList.add('show');
+     
+      setTimeout(() => {
+        indicator.classList.remove('show');
+      }, 2000);
+    }
+
+    function checkForRecoveryData() {
+      const saved = localStorage.getItem('olw_quote_autosave');
+      if (saved) {
+        try {
+          const { data, timestamp } = JSON.parse(saved);
+          const age = Date.now() - timestamp;
+         
+          // Only offer recovery if data is less than 24 hours old
+          if (age < 24 * 60 * 60 * 1000) {
+            document.getElementById('recoveryModal').classList.remove('hidden');
+          } else {
+            localStorage.removeItem('olw_quote_autosave');
+          }
+        } catch (e) {
+          localStorage.removeItem('olw_quote_autosave');
+        }
+      }
+    }
+
+    function recoverData() {
+      const saved = localStorage.getItem('olw_quote_autosave');
+      if (saved) {
+        try {
+          const { data } = JSON.parse(saved);
+          populateFormWithData(data);
+          document.getElementById('recoveryModal').classList.add('hidden');
+          showNotification('Data recovered successfully!', 'success');
+        } catch (e) {
+          showNotification('Failed to recover data', 'error');
+        }
+      }
+    }
+
+    function discardRecovery() {
+      localStorage.removeItem('olw_quote_autosave');
+      document.getElementById('recoveryModal').classList.add('hidden');
+    }
+
+    function populateFormWithData(data) {
+      // Populate basic fields
+      Object.keys(data).forEach(key => {
+        if (key !== 'dimensions' && key !== 'services' && key !== 'shipmentType') {
+          const element = document.getElementById(key);
+          if (element) {
+            element.value = data[key];
+          }
+        }
+      });
+     
+      // Handle shipment type
+      if (data.shipmentType) {
+        const radio = document.querySelector(`input[name="shipmentType"][value="${data.shipmentType}"]`);
+        if (radio) radio.checked = true;
+      }
+     
+      // Handle dimensions
+      if (data.dimensions) {
+        populateDimensions(data.dimensions);
+      }
+     
+      // Handle services
+      if (data.services) {
+        populateServices(data.services);
+      }
+     
+      // Validate customer number if it exists
+      if (data.customerNumber) {
+        validateCustomerNumber();
+      }
+     
+      // Update quote
+      updateQuote();
+    }
+
+    // Utility Functions
+    function showNotification(message, type = 'info') {
+      const notification = document.createElement('div');
+      notification.className = 'notification';
+      notification.textContent = message;
+     
+      const colors = {
+        success: '#10b981',
+        error: '#ef4444',
+        warning: '#f59e0b',
+        info: '#6366f1'
+      };
+     
+      notification.style.background = colors[type] || colors.info;
+      document.body.appendChild(notification);
+     
+      setTimeout(() => {
+        if (notification.parentNode) {
+          notification.parentNode.removeChild(notification);
+        }
+      }, 5000);
+    }
+
+    function scrollToSection(sectionId) {
+      const element = document.getElementById(sectionId);
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    // Search Request Functions
+    function searchRequest() {
+      const requestId = document.getElementById('searchRequestId').value.trim();
+      const searchResults = document.getElementById('searchResults');
+      const searchBtn = document.getElementById('searchBtn');
+     
+      if (!requestId) {
+        showNotification('Please enter a Request # to search', 'warning');
+        return;
+      }
+     
+      // Show loading state
+      searchBtn.disabled = true;
+      searchBtn.innerHTML = '<span>⏳</span><span>Searching...</span>';
+      searchResults.innerHTML = '<div class="text-center text-blue-600 py-2">🔍 Searching for ' + requestId + '...</div>';
+     
+      // Simulate API call delay
+      setTimeout(() => {
+        const requestData = mockRequestDatabase[requestId];
+       
+        if (requestData) {
+          // Found the request
+          searchResults.innerHTML = `
+            <div class="bg-green-50 border border-green-200 rounded-lg p-4">
+              <div class="flex items-center space-x-2 mb-2">
+                <span class="text-green-600 text-xl">✅</span>
+                <span class="font-bold text-green-800">Request Found!</span>
+              </div>
+              <div class="text-sm text-green-700 space-y-1">
+                <div><strong>Customer:</strong> ${requestData.fullName}</div>
+                <div><strong>Company:</strong> ${requestData.company || 'N/A'}</div>
+                <div><strong>Origin:</strong> ${requestData.originAddress ? requestData.originAddress + ', ' : ''}${requestData.originCity}, ${requestData.originProvince}${requestData.originPostal ? ' ' + requestData.originPostal : ''}</div>
+                <div><strong>Destination:</strong> ${requestData.destinationAddress ? requestData.destinationAddress + ', ' : ''}${requestData.destinationCity}, ${requestData.destinationProvince}${requestData.destinationPostal ? ' ' + requestData.destinationPostal : ''}</div>
+                <div><strong>Weight:</strong> ${requestData.weight} ${requestData.weightUnit}</div>
+                <div><strong>Submitted:</strong> ${requestData.submittedDate}</div>
+              </div>
+              <button onclick="loadRequestData('${requestId}')" class="mt-3 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-semibold">
+                Load This Request
+              </button>
+            </div>
+          `;
+          showNotification('Request found! Click "Load This Request" to populate the form.', 'success');
+        } else {
+          // Not found
+          searchResults.innerHTML = `
+            <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+              <div class="flex items-center space-x-2 mb-2">
+                <span class="text-red-600 text-xl">❌</span>
+                <span class="font-bold text-red-800">No records found for this Request #.</span>
+              </div>
+              <div class="text-sm text-red-700">
+                Please check the Request # and try again.
+              </div>
+            </div>
+          `;
+          showNotification('No records found for Request # ' + requestId, 'error');
+        }
+       
+        // Reset button
+        searchBtn.disabled = false;
+        searchBtn.innerHTML = '<span>🔍</span><span>Search</span>';
+      }, 1500);
+    }
+
+    function loadRequestData(requestId) {
+      const requestData = mockRequestDatabase[requestId];
+      if (!requestData) return;
+     
+      // Clear all existing form data first
+      clearAllFormData();
+     
+      // Show loading notification
+      showNotification('Loading request data...', 'info');
+     
+      // Populate customer information
+      const customer = customerDatabase.find(c => c.number === requestData.customerNumber);
+      document.getElementById('customerName').value = customer ? customer.name : (requestData.company || requestData.fullName || '');
+
+      if (requestData.customerNumber) {
+        document.getElementById('customerNumber').value = requestData.customerNumber;
+        // The tariff will be picked up from the customerDatabase in validateCustomerNumber
+        setTimeout(() => validateCustomerNumber(), 100);
+      }
+     
+      // Set shipment type
+      const shipmentTypeRadio = document.querySelector(`input[name="shipmentType"][value="${requestData.shipmentType}"]`);
+      if (shipmentTypeRadio) {
+        shipmentTypeRadio.checked = true;
+      }
+     
+      // Populate route information
+      document.getElementById('originAddress').value = requestData.originAddress || '';
+      document.getElementById('originCity').value = requestData.originCity;
+      document.getElementById('originProvince').value = requestData.originProvince;
+      document.getElementById('originPostal').value = requestData.originPostal || '';
+      document.getElementById('destinationAddress').value = requestData.destinationAddress || '';
+      document.getElementById('destinationCity').value = requestData.destinationCity;
+      document.getElementById('destinationProvince').value = requestData.destinationProvince;
+      document.getElementById('destinationPostal').value = requestData.destinationPostal || '';
+     
+      // Populate package details
+      document.getElementById('shipWeight').value = requestData.weight;
+      document.getElementById('weightUnit').value = requestData.weightUnit;
+      document.getElementById('commodity').value = requestData.commodity;
+     
+      // Populate dimensions
+      populateDimensions(requestData.dimensions);
+     
+      // Populate services
+      populateServices(requestData.services);
+     
+      // Populate contact information
+      document.getElementById('fullName').value = requestData.fullName;
+      document.getElementById('email').value = requestData.email;
+      document.getElementById('phone').value = requestData.phone;
+      document.getElementById('company').value = requestData.company || '';
+      document.getElementById('specialInstructions').value = requestData.specialInstructions || '';
+     
+      // Show the data loaded banner
+      showDataLoadedBanner(requestId);
+     
+      // Clear search results
+      document.getElementById('searchResults').innerHTML = '';
+      document.getElementById('searchRequestId').value = '';
+     
+      // Set flags
+      isDataLoadedFromSearch = true;
+      loadedRequestId = requestId;
+     
+      showNotification('Request data loaded successfully! Review and click "Generate Quote" when ready.', 'success');
+    }
+
+    function populateDimensions(dimensions) {
+      const container = document.getElementById('dimensionContainer');
+     
+      // Clear existing dimension rows
+      container.innerHTML = '';
+     
+      // Add dimension rows based on the data
+      dimensions.forEach((dim, index) => {
+        const div = document.createElement('div');
+        div.className = 'dimension-row grid grid-cols-6 gap-2 items-center';
+        div.innerHTML = `
+          <input type="number" value="${dim.pieces}" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+          <input type="number" value="${dim.length}" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" value="${dim.width}" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" value="${dim.height}" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+            <option value="SKD" ${dim.unit === 'SKD' ? 'selected' : ''}>SKD</option>
+            <option value="BDL" ${dim.unit === 'BDL' ? 'selected' : ''}>BDL</option>
+            <option value="CRT" ${dim.unit === 'CRT' ? 'selected' : ''}>CRT</option>
+            <option value="ITM" ${dim.unit === 'ITM' ? 'selected' : ''}>ITM</option>
+          </select>
+          <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl" ${index === 0 && dimensions.length === 1 ? 'disabled' : ''}>×</button>
+        `;
+        container.appendChild(div);
+      });
+     
+      // Update remove button states and calculate cubic feet
+      updateRemoveButtons();
+      calculateCubicFeet();
+    }
+
+    function populateServices(services) {
+      // Clear all existing selections
+      const serviceCheckboxes = document.querySelectorAll('input[name="services"]');
+      serviceCheckboxes.forEach(checkbox => {
+        checkbox.checked = false;
+        const card = checkbox.closest('.service-card');
+        if (card) {
+          card.classList.remove('selected');
+        }
+      });
+     
+      // Select the services from the request
+      services.forEach(serviceName => {
+        const checkbox = document.querySelector(`input[name="services"][value="${serviceName}"]`);
+        if (checkbox) {
+          checkbox.checked = true;
+          const card = checkbox.closest('.service-card');
+          if (card) {
+            card.classList.add('selected');
+          }
+        }
+      });
+     
+      // Update selected services array
+      selectedServices = [...services];
+    }
+
+    function showDataLoadedBanner(requestId) {
+      const banner = document.getElementById('dataLoadedBanner');
+      const requestNumberSpan = document.getElementById('loadedRequestNumber');
+     
+      requestNumberSpan.textContent = `Data loaded from Request #${requestId}`;
+      banner.classList.remove('hidden');
+     
+      // Scroll to the banner
+      banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function clearLoadedData() {
+      // Clear all form data
+      clearAllFormData();
+     
+      // Hide the banner
+      document.getElementById('dataLoadedBanner').classList.add('hidden');
+     
+      // Reset flags
+      isDataLoadedFromSearch = false;
+      loadedRequestId = null;
+     
+      // Clear search field
+      document.getElementById('searchRequestId').value = '';
+      document.getElementById('searchResults').innerHTML = '';
+     
+      showNotification('Form cleared - ready for new entry', 'info');
+    }
+
+    function clearAllFormData() {
+      // Clear customer info
+      document.getElementById('customerName').value = '';
+      document.getElementById('customerNumber').value = '';
+      document.getElementById('customerValidation').innerHTML = '';
+      validatedCustomerTariff = null;
+     
+      // Clear shipment type
+      const shipmentRadios = document.querySelectorAll('input[name="shipmentType"]');
+      shipmentRadios.forEach(radio => radio.checked = false);
+     
+      // Clear route information
+      document.getElementById('originAddress').value = '';
+      document.getElementById('originCity').value = '';
+      document.getElementById('originProvince').value = '';
+      document.getElementById('originPostal').value = '';
+      document.getElementById('destinationAddress').value = '';
+      document.getElementById('destinationCity').value = '';
+      document.getElementById('destinationProvince').value = '';
+      document.getElementById('destinationPostal').value = '';
+     
+      // Clear package details
+      document.getElementById('shipWeight').value = '';
+      document.getElementById('weightUnit').value = 'LBS';
+      document.getElementById('commodity').value = '';
+      document.getElementById('cubicFeet').value = '';
+     
+      // Clear dimensions - reset to 4 empty rows
+      const container = document.getElementById('dimensionContainer');
+      container.innerHTML = `
+        <div class="dimension-row grid grid-cols-6 gap-2 items-center">
+          <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+            <option value="SKD">SKD</option>
+            <option value="BDL">BDL</option>
+            <option value="CRT">CRT</option>
+            <option value="ITM">ITM</option>
+          </select>
+          <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+        </div>
+        <div class="dimension-row grid grid-cols-6 gap-2 items-center">
+          <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+            <option value="SKD">SKD</option>
+            <option value="BDL">BDL</option>
+            <option value="CRT">CRT</option>
+            <option value="ITM">ITM</option>
+          </select>
+          <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+        </div>
+        <div class="dimension-row grid grid-cols-6 gap-2 items-center">
+          <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+            <option value="SKD">SKD</option>
+            <option value="BDL">BDL</option>
+            <option value="CRT">CRT</option>
+            <option value="ITM">ITM</option>
+          </select>
+          <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+        </div>
+        <div class="dimension-row grid grid-cols-6 gap-2 items-center">
+          <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+          <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+            <option value="SKD">SKD</option>
+            <option value="BDL">BDL</option>
+            <option value="CRT">CRT</option>
+            <option value="ITM">ITM</option>
+          </select>
+          <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+        </div>
+      `;
+      updateRemoveButtons();
+     
+      // Clear services
+      const serviceCheckboxes = document.querySelectorAll('input[name="services"]');
+      serviceCheckboxes.forEach(checkbox => {
+        checkbox.checked = false;
+        const card = checkbox.closest('.service-card');
+        if (card) {
+          card.classList.remove('selected');
+        }
+      });
+      selectedServices = [];
+     
+      // Clear contact information
+      document.getElementById('fullName').value = '';
+      document.getElementById('email').value = '';
+      document.getElementById('phone').value = '';
+      document.getElementById('company').value = '';
+      document.getElementById('specialInstructions').value = '';
+      document.getElementById('internalNotes').value = '';
+     
+      // Clear additional emails
+      const emailContainer = document.getElementById('emailContainer');
+      emailContainer.innerHTML = '';
+      emailFieldCounter = 0;
+      if (additionalEmailsVisible) {
+        toggleAdditionalEmails();
+      }
+     
+      // Reset quote panel
+      const quoteContent = document.getElementById('quoteContent');
+      quoteContent.innerHTML = `
+        <div class="text-center text-gray-500 py-8">
+          <div class="text-4xl mb-4">📋</div>
+          <p>Fill out the form to see the quote</p>
+        </div>
+      `;
+     
+      const quoteActions = document.getElementById('quoteActions');
+      quoteActions.classList.add('hidden');
+     
+      // Reset other global variables
+      quoteData = {};
+      currentQuoteNumber = null;
+      generalTariffOverride = null;
+      isManualOverride = false;
+      manualQuoteData = {};
+      savedManualData = {};
+      isRateLocked = false;
+      pendingRateLockAction = null;
+     
+      // Reset manual override toggle and inputs
+      const manualToggle = document.getElementById('manualOverrideToggle');
+      if (manualToggle) {
+        manualToggle.checked = false;
+        manualToggle.disabled = false;
+      }
+     
+      const manualNotice = document.getElementById('manualOverrideNotice');
+      const manualInputs = document.getElementById('manualOverrideInputs');
+      if (manualNotice) manualNotice.classList.add('hidden');
+      if (manualInputs) manualInputs.classList.add('hidden');
+     
+      // Reset manual override state
+      disableEditableFields();
+     
+      // Hide rate locked banner
+      const rateLockedBanner = document.getElementById('rateLockedBanner');
+      if (rateLockedBanner) {
+        rateLockedBanner.classList.add('hidden');
+      }
+     
+      // Re-enable all form fields
+      const allInputs = document.querySelectorAll('input, select, textarea, button');
+      allInputs.forEach(input => {
+        input.disabled = false;
+        input.style.opacity = '1';
+        input.style.cursor = 'auto';
+      });
+     
+      // Re-enable service cards
+      const serviceCards = document.querySelectorAll('.service-card');
+      serviceCards.forEach(card => {
+        card.style.opacity = '1';
+        card.style.cursor = 'pointer';
+      });
+     
+      // Clear general tariff override
+      const generalTariffInput = document.getElementById('generalTariff');
+      if (generalTariffInput) {
+        generalTariffInput.value = '';
+      }
+     
+      const tariffStatus = document.getElementById('tariffStatus');
+      if (tariffStatus) {
+        tariffStatus.innerHTML = '';
+      }
+     
+      // Clear Linear Feet fields
+      const linearFeetInput = document.getElementById('linearFeetInput');
+      const ratePerLF = document.getElementById('ratePerLF');
+      if (linearFeetInput) linearFeetInput.value = '';
+      if (ratePerLF) ratePerLF.value = '1000';
+     
+      // Clear auto-save data
+      localStorage.removeItem('olw_quote_autosave');
+    }
+
+    // Route switching function
+    function switchRoute() {
+      // Get current values
+      const originAddress = document.getElementById('originAddress').value;
+      const originCity = document.getElementById('originCity').value;
+      const originProvince = document.getElementById('originProvince').value;
+      const originPostal = document.getElementById('originPostal').value;
+      const destinationAddress = document.getElementById('destinationAddress').value;
+      const destinationCity = document.getElementById('destinationCity').value;
+      const destinationProvince = document.getElementById('destinationProvince').value;
+      const destinationPostal = document.getElementById('destinationPostal').value;
+     
+      // Check if at least one field has data
+      if (!originAddress && !originCity && !originProvince && !originPostal && 
+          !destinationAddress && !destinationCity && !destinationProvince && !destinationPostal) {
+        showNotification('Please enter route information first', 'warning');
+        return;
+      }
+     
+      // Swap the values
+      document.getElementById('originAddress').value = destinationAddress;
+      document.getElementById('originCity').value = destinationCity;
+      document.getElementById('originProvince').value = destinationProvince;
+      document.getElementById('originPostal').value = destinationPostal;
+      document.getElementById('destinationAddress').value = originAddress;
+      document.getElementById('destinationCity').value = originCity;
+      document.getElementById('destinationProvince').value = originProvince;
+      document.getElementById('destinationPostal').value = originPostal;
+     
+      // Show success message
+      if (originCity || destinationCity) {
+        const fromText = originCity ? `${originCity}${originProvince ? ', ' + originProvince : ''}` : (originProvince || 'Origin');
+        const toText = destinationCity ? `${destinationCity}${destinationProvince ? ', ' + destinationProvince : ''}` : (destinationProvince || 'Destination');
+        showNotification(`Route switched! Now from ${toText} to ${fromText}`, 'success');
+      } else {
+        showNotification('Route information swapped!', 'success');
+      }
+     
+      // Update quote if it exists
+      updateQuote();
+    }
+
+    // --- NEW: View Route on Map Function ---
+    function viewRouteOnMap() {
+        const originAddress = document.getElementById('originAddress').value.trim();
+        const originCity = document.getElementById('originCity').value.trim();
+        const originProvince = document.getElementById('originProvince').value.trim();
+        const originPostal = document.getElementById('originPostal').value.trim();
+
+        const destAddress = document.getElementById('destinationAddress').value.trim();
+        const destCity = document.getElementById('destinationCity').value.trim();
+        const destProvince = document.getElementById('destinationProvince').value.trim();
+        const destPostal = document.getElementById('destinationPostal').value.trim();
+
+        if (!originCity || !destCity) {
+            showNotification('Please enter at least an origin and destination city.', 'warning');
+            return;
+        }
+
+        // Construct the query strings, prioritizing more specific information
+        const originQuery = [originAddress, originCity, originProvince, originPostal].filter(Boolean).join(', ');
+        const destinationQuery = [destAddress, destCity, destProvince, destPostal].filter(Boolean).join(', ');
+
+        const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodeURIComponent(destinationQuery)}`;
+
+        // Open the URL in a new tab
+        window.open(googleMapsUrl, '_blank');
+    }
+
+    function generateQuoteNumber() {
+      // Generate a random quote number in format: OLW-YYYY-XXXXXX
+      const year = new Date().getFullYear();
+      const randomNum = Math.floor(Math.random() * 900000) + 100000; // 6-digit random number
+      return `OLW-${year}-${randomNum}`;
+    }
+
+    function getCurrentDate() {
+      // Get current date in format: MMM DD, YYYY
+      const options = { 
+        year: 'numeric', 
+        month: 'short', 
+        day: '2-digit',
+        timeZone: 'America/Toronto' // Eastern Time
+      };
+      return new Date().toLocaleDateString('en-US', options);
+    }
+
+    function updateQuoteReference() {
+      // Generate new quote number if not already set
+      if (!currentQuoteNumber) {
+        currentQuoteNumber = generateQuoteNumber();
+      }
+     
+      document.getElementById('quoteNumber').textContent = currentQuoteNumber;
+      document.getElementById('quoteDate').textContent = getCurrentDate();
+    }
+
+    // Manual Override Functions
+    function toggleManualOverride() {
+      const toggle = document.getElementById('manualOverrideToggle');
+     
+      // Read current checkbox state to set isManualOverride
+      isManualOverride = toggle.checked;
+     
+      if (isManualOverride) {
+        // Enable manual override
+       
+        // Restore saved manual values if they exist
+        updateQuoteWithSavedData();
+       
+        // Refresh display to show editable fields
+        displayGeneratedQuote();
+       
+        // After re-render, sync checkbox state and show/hide elements
+        setTimeout(() => {
+          const newToggle = document.getElementById('manualOverrideToggle');
+          if (newToggle) newToggle.checked = true;
+         
+          const notice = document.getElementById('manualOverrideNotice');
+          const actions = document.getElementById('manualOverrideActions');
+          if (notice) notice.classList.remove('hidden');
+          if (actions) actions.classList.remove('hidden');
+         
+          // Make cost breakdown fields editable
+          enableEditableFields();
+        }, 0);
+       
+        showNotification('Manual override enabled - click on amounts to edit', 'info');
+      } else {
+        // Disable manual override
+       
+        // Clear manual quote data but keep saved values
+        manualQuoteData = {};
+        displayGeneratedQuote();
+       
+        // After re-render, sync checkbox state and show/hide elements
+        setTimeout(() => {
+          const newToggle = document.getElementById('manualOverrideToggle');
+          if (newToggle) newToggle.checked = false;
+         
+          const notice = document.getElementById('manualOverrideNotice');
+          const actions = document.getElementById('manualOverrideActions');
+          if (notice) notice.classList.add('hidden');
+          if (actions) actions.classList.add('hidden');
+         
+          // Disable editing
+          disableEditableFields();
+        }, 0);
+       
+        showNotification('Manual override disabled - using automatic calculation', 'info');
+      }
+    }
+
+    function enableEditableFields() {
+      const fields = ['freightDisplay', 'fuelSurchargePercentDisplay', 'cwtRateDisplay'];
+      fields.forEach(fieldId => {
+        const field = document.getElementById(fieldId);
+        if (field) {
+          field.classList.add('editable-field');
+          field.style.cursor = 'pointer';
+        }
+      });
+     
+      // Enable service charge fields
+      const serviceChargeElements = document.querySelectorAll('[id^="serviceCharge_"]');
+      serviceChargeElements.forEach(element => {
+        element.classList.add('editable-field');
+        element.style.cursor = 'pointer';
+      });
+    }
+
+    function disableEditableFields() {
+      const fields = ['freightDisplay', 'fuelSurchargePercentDisplay', 'cwtRateDisplay'];
+      fields.forEach(fieldId => {
+        const field = document.getElementById(fieldId);
+        if (field) {
+          field.classList.remove('editable-field');
+          field.style.cursor = 'default';
+        }
+      });
+     
+      // Disable service charge fields
+      const serviceChargeElements = document.querySelectorAll('[id^="serviceCharge_"]');
+      serviceChargeElements.forEach(element => {
+        element.classList.remove('editable-field');
+        element.style.cursor = 'default';
+      });
+    }
+
+    // Helper function to commit an edit
+    function commitEdit(input) {
+        const newValue = parseFloat(input.value) || 0;
+        const fieldType = input.dataset.fieldType;
+
+        // Update the display element
+        const displayElementId = input.dataset.serviceIndex !== undefined 
+            ? `serviceCharge_${input.dataset.serviceIndex}` 
+            : `${fieldType}Display`;
+        const displayElement = document.getElementById(displayElementId);
+
+        if (displayElement) {
+            if (fieldType === 'fuelSurchargePercent') {
+                displayElement.textContent = newValue.toFixed(1);
+            } else {
+                displayElement.textContent = '$' + newValue.toFixed(2);
+            }
+        }
+       
+        // Recalculate and update related fields
+        if (isManualOverride) {
+            const ratedWeight = parseFloat(quoteData.shipmentInfo.ratedWeight) || 0;
+            if (fieldType === 'cwtRate') {
+                const newFreight = (ratedWeight / 100) * newValue;
+                document.getElementById('freightDisplay').textContent = '$' + newFreight.toFixed(2);
+            } else if (fieldType === 'freight') {
+                const newCwtRate = ratedWeight > 0 ? (newValue / ratedWeight) * 100 : 0;
+                document.getElementById('cwtRateDisplay').textContent = '$' + newCwtRate.toFixed(2);
+            } else if (fieldType === 'fuelSurchargePercent') {
+                const freight = parseFloat(document.getElementById('freightDisplay').textContent.replace('$', '')) || 0;
+                const newFuelSurcharge = freight * (newValue / 100);
+                document.getElementById('fuelSurchargeDisplay').textContent = '$' + newFuelSurcharge.toFixed(2);
+            }
+        }
+
+        // Remove input and show display
+        input.remove();
+        if (displayElement) {
+            displayElement.style.display = 'inline';
+        }
+    }
+
+    function editField(fieldType) {
+      if (!isManualOverride) return;
+     
+      const displayId = `${fieldType}Display`;
+      const displayElement = document.getElementById(displayId);
+      if (!displayElement) return;
+     
+      // Check if already editing this field
+      const existingInput = displayElement.parentNode.querySelector('input[type="number"]');
+      if (existingInput) return;
+     
+      // Get current value
+      const currentValue = displayElement.textContent.replace('$', '').replace('%', '');
+     
+      // Create input field
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.step = '0.01';
+      input.min = '0';
+      input.value = currentValue;
+      input.className = 'w-20 input-field rounded p-1 text-sm text-right';
+      input.style.fontSize = '14px';
+      input.dataset.fieldType = fieldType;
+      input.dataset.originalValue = currentValue;
+     
+      // Replace display with input
+      displayElement.style.display = 'none';
+      displayElement.parentNode.insertBefore(input, displayElement.nextSibling);
+      input.focus();
+      input.select();
+     
+      // Handle escape key to cancel edit
+      input.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          // Cancel edit - restore original display
+          displayElement.textContent = input.dataset.originalValue;
+          input.remove();
+          displayElement.style.display = 'inline';
+        }
+      });
+     
+      // Handle blur - commit the edit
+      input.addEventListener('blur', function() {
+        commitEdit(input);
+      });
+     
+      // Handle enter key - commit the edit
+      input.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+          commitEdit(input);
+        }
+      });
+    }
+
+    function editServiceCharge(index) {
+      if (!isManualOverride) return;
+     
+      const displayElement = document.getElementById(`serviceCharge_${index}`);
+      if (!displayElement) return;
+     
+      // Check if already editing this field
+      const existingInput = displayElement.parentNode.querySelector('input[type="number"]');
+      if (existingInput) return;
+     
+      // Get current value
+      const currentValue = displayElement.textContent.replace('$', '');
+     
+      // Create input field
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.step = '0.01';
+      input.min = '0';
+      input.value = currentValue;
+      input.className = 'w-20 input-field rounded p-1 text-sm text-right';
+      input.style.fontSize = '14px';
+      input.dataset.serviceIndex = index;
+      input.dataset.originalValue = currentValue;
+     
+      // Replace display with input
+      displayElement.style.display = 'none';
+      displayElement.parentNode.insertBefore(input, displayElement.nextSibling);
+      input.focus();
+      input.select();
+     
+      // Handle escape key to cancel edit
+      input.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          // Cancel edit - restore original display
+          displayElement.textContent = '$' + input.dataset.originalValue;
+          input.remove();
+          displayElement.style.display = 'inline';
+        }
+      });
+     
+      // Handle blur - commit the edit
+      input.addEventListener('blur', function() {
+        commitEdit(input);
+      });
+     
+      // Handle enter key - commit the edit
+      input.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+          commitEdit(input);
+        }
+      });
+    }
+
+    function updateManualQuoteFromFields() {
+      if (!isManualOverride) return;
+     
+      const freight = parseFloat(document.getElementById('freightDisplay').textContent.replace('$', '')) || 0;
+      const fuelSurchargePercent = parseFloat(document.getElementById('fuelSurchargePercentDisplay').textContent.replace('%', '')) || 0;
+      const fuelSurcharge = freight * (fuelSurchargePercent / 100);
+      const cwtRate = parseFloat(document.getElementById('cwtRateDisplay').textContent.replace('$', '')) || 0;
+     
+      // Collect service charge items from display
+      const serviceChargeItems = [];
+      let serviceCharges = 0;
+     
+      // Get service charge items from the current display
+      if (quoteData.serviceChargeItems) {
+        quoteData.serviceChargeItems.forEach((item, index) => {
+          const displayElement = document.getElementById(`serviceCharge_${index}`);
+          if (displayElement) {
+            const amount = parseFloat(displayElement.textContent.replace('$', '')) || 0;
+            serviceChargeItems.push({
+              name: item.name,
+              amount: amount
+            });
+            serviceCharges += amount;
+          }
+        });
+      }
+     
+      // Calculate subtotal and total
+      const subtotal = freight + fuelSurcharge + serviceCharges;
+      const total = subtotal;
+     
+      // Store manual quote data
+      manualQuoteData = {
+        freight: freight.toFixed(2),
+        fuelSurcharge: fuelSurcharge.toFixed(2),
+        fuelSurchargePercent: fuelSurchargePercent.toFixed(1),
+        serviceCharges: serviceCharges.toFixed(2),
+        serviceChargeItems: serviceChargeItems,
+        subtotal: subtotal.toFixed(2),
+        total: total.toFixed(2),
+        cwtRate: cwtRate.toFixed(2),
+        appliedTariff: 'Manual Override'
+      };
+     
+      // Update the quote data
+      quoteData = { ...quoteData, ...manualQuoteData };
+    }
+
+    function saveManualChanges() {
+      if (!isManualOverride) {
+        showNotification('Manual override is not active', 'warning');
+        return;
+      }
+     
+      // First, commit any pending input edits
+      const activeInputs = document.querySelectorAll('#quoteContent input[type="number"]');
+      activeInputs.forEach(input => {
+        commitEdit(input);
+      });
+     
+      // Recalculate from the display values
+      updateManualQuoteFromFields();
+     
+      // Save the updated manual values
+      savedManualData = { ...manualQuoteData };
+     
+      // Refresh the display to show updated values
+      displayGeneratedQuote();
+     
+      showNotification('Manual changes saved and applied!', 'success');
+    }
+
+    function resetToOriginal() {
+      // Clear manual quote data
+      manualQuoteData = {};
+      savedManualData = {};
+     
+      // Temporarily disable manual override for calculation
+      const wasManualOverride = isManualOverride;
+      isManualOverride = false;
+     
+      // Recalculate original quote
+      const originalQuote = calculateQuote();
+      if (originalQuote) {
+        quoteData = { ...quoteData, ...originalQuote };
+      }
+     
+      // Restore manual override state
+      isManualOverride = wasManualOverride;
+     
+      // Refresh the display
+      displayGeneratedQuote();
+     
+      showNotification('Reset to automatic calculation', 'info');
+    }
+
+    function updateQuoteWithSavedData() {
+      if (savedManualData && Object.keys(savedManualData).length > 0) {
+        // Restore saved manual data
+        manualQuoteData = { ...savedManualData };
+        quoteData = { ...quoteData, ...manualQuoteData };
+       
+        // Refresh the display
+        displayGeneratedQuote();
+      }
+    }
+
+    // Rate Lock Functions
+    function showRateLockWarning(action) {
+      if (isRateLocked) {
+        // Already locked, proceed directly
+        if (action === 'download') {
+          downloadPDF();
+        } else if (action === 'email') {
+          emailQuote();
+        }
+        return;
+      }
+     
+      // Store the pending action and show warning modal
+      pendingRateLockAction = action;
+      document.getElementById('rateLockModal').classList.remove('hidden');
+    }
+
+    function confirmRateLock() {
+      // Lock all form fields
+      lockAllFormFields();
+     
+      // Set rate lock flag
+      isRateLocked = true;
+     
+      // Show rate locked banner
+      document.getElementById('rateLockedBanner').classList.remove('hidden');
+     
+      // Hide the modal
+      document.getElementById('rateLockModal').classList.add('hidden');
+     
+      // Execute the pending action
+      if (pendingRateLockAction === 'download') {
+        downloadPDF();
+      } else if (pendingRateLockAction === 'email') {
+        emailQuote();
+      }
+     
+      pendingRateLockAction = null;
+      showNotification('Rates locked! All form fields are now disabled.', 'success');
+    }
+
+    function cancelRateLock() {
+      document.getElementById('rateLockModal').classList.add('hidden');
+      pendingRateLockAction = null;
+    }
+
+    function lockAllFormFields() {
+      // Scope the lock to main form container and quote panel only, excluding modals
+      const mainFormContainer = document.querySelector('.lg\\:col-span-2');
+      const quotePanel = document.getElementById('quotePanel');
+     
+      const scopedContainers = [mainFormContainer, quotePanel].filter(Boolean);
+     
+      scopedContainers.forEach(container => {
+        const inputs = container.querySelectorAll('input, select, textarea, button');
+        inputs.forEach(input => {
+          // Skip elements with data-keep-enabled attribute
+          if (input.hasAttribute('data-keep-enabled')) {
+            return; // Keep these elements enabled
+          }
+         
+          input.disabled = true;
+          input.style.opacity = '0.6';
+          input.style.cursor = 'not-allowed';
+        });
+      });
+     
+      // Disable service checkboxes specifically (within main form)
+      if (mainFormContainer) {
+        const serviceCheckboxes = mainFormContainer.querySelectorAll('input[name="services"]');
+        serviceCheckboxes.forEach(checkbox => {
+          checkbox.disabled = true;
+          const card = checkbox.closest('.service-card');
+          if (card) {
+            card.style.opacity = '0.6';
+            card.style.cursor = 'not-allowed';
+          }
+        });
+      }
+     
+      // Disable manual override toggle (within quote panel)
+      if (quotePanel) {
+        const manualToggle = quotePanel.querySelector('#manualOverrideToggle');
+        if (manualToggle) {
+          manualToggle.disabled = true;
+        }
+      }
+     
+      // Disable dimension row buttons (within main form)
+      if (mainFormContainer) {
+        const dimensionButtons = mainFormContainer.querySelectorAll('#dimensionContainer button');
+        dimensionButtons.forEach(btn => {
+          btn.disabled = true;
+          btn.style.opacity = '0.6';
+        });
+       
+        // Disable Linear Feet form inputs
+        const lfFormInputs = mainFormContainer.querySelectorAll('#linear-feet-content input');
+        lfFormInputs.forEach(input => {
+          input.disabled = true;
+          input.style.opacity = '0.6';
+          input.style.cursor = 'not-allowed';
+        });
+      }
+    }
+
+    // General Tariff Override Functions
+    function validateTariffSelection() {
+      const tariffCode = document.getElementById('generalTariff').value;
+      const tariffStatus = document.getElementById('tariffStatus');
+     
+      if (!tariffCode) {
+        tariffStatus.innerHTML = '';
+        return;
+      }
+     
+      // Don't change the status if it's already showing an applied state
+      // This prevents typing from overriding the "applied successfully" messages
+      if (tariffStatus.innerHTML.includes('applied successfully')) {
+        return;
+      }
+     
+      if (tariffCode === 'STANDARD') {
+        tariffStatus.innerHTML = '<span class="text-blue-600">📋 Standard rates will be applied - click Apply to confirm</span>';
+      } else if (generalTariffRates[tariffCode]) {
+        const tariff = generalTariffRates[tariffCode];
+        tariffStatus.innerHTML = `<span class="text-green-600">✓ ${tariff.name} found - click Apply to use this rate</span>`;
+      } else {
+        tariffStatus.innerHTML = '<span class="text-red-600">Tariff not found but has to click on Apply to apply that tariff</span>';
+      }
+    }
+
+    function showTariffDropdown() {
+      const dropdown = document.getElementById('tariffDropdown');
+      dropdown.classList.remove('hidden');
+    }
+
+    function hideTariffDropdown() {
+      // Add small delay to allow clicking on dropdown options
+      setTimeout(() => {
+        const dropdown = document.getElementById('tariffDropdown');
+        dropdown.classList.add('hidden');
+      }, 150);
+    }
+
+    function selectTariff(code, displayText) {
+      const input = document.getElementById('generalTariff');
+      input.value = code;
+      validateTariffSelection();
+     
+      const dropdown = document.getElementById('tariffDropdown');
+      dropdown.classList.add('hidden');
+    }
+
+    function applyGeneralTariff() {
+      const tariffCode = document.getElementById('generalTariff').value;
+      const tariffStatus = document.getElementById('tariffStatus');
+     
+      if (!tariffCode) {
+        // Clear the tariff and revert to original rates
+        tariffStatus.innerHTML = '';
+        generalTariffOverride = null;
+        updateQuote();
+        return;
+      }
+     
+      if (tariffCode === 'STANDARD') {
+        // Apply standard rates (clear override)
+        generalTariffOverride = null;
+        tariffStatus.innerHTML = '<span class="text-green-600">✓ Standard rates applied successfully</span>';
+        updateQuote();
+        showNotification('Standard rates applied!', 'success');
+      } else if (generalTariffRates[tariffCode]) {
+        // Apply the selected tariff
+        const tariff = generalTariffRates[tariffCode];
+        generalTariffOverride = tariffCode;
+        tariffStatus.innerHTML = `<span class="text-green-600">✓ ${tariff.name} applied successfully</span>`;
+        updateQuote();
+        showNotification(`${tariff.name} applied!`, 'success');
+      } else {
+        // Unknown tariff code - still apply it but show warning
+        generalTariffOverride = tariffCode;
+        tariffStatus.innerHTML = '<span class="text-orange-600">⚠️ Unknown tariff applied - please verify rates</span>';
+        updateQuote();
+        showNotification(`Custom tariff ${tariffCode} applied`, 'warning');
+      }
+    }
+
+    function clearTariffOverride() {
+      document.getElementById('generalTariff').value = '';
+      document.getElementById('tariffStatus').innerHTML = '';
+      generalTariffOverride = null;
+      updateQuote();
+    }
+
+    // Email Management Functions
+    function toggleAdditionalEmails() {
+      const additionalEmails = document.getElementById('additionalEmails');
+      const addEmailBtn = document.getElementById('addEmailBtn');
+     
+      if (additionalEmailsVisible) {
+        // Hide additional emails
+        additionalEmails.classList.add('hidden');
+        addEmailBtn.textContent = '+ Add Recipients';
+        additionalEmailsVisible = false;
+      } else {
+        // Show additional emails
+        additionalEmails.classList.remove('hidden');
+        addEmailBtn.textContent = '- Hide Recipients';
+        additionalEmailsVisible = true;
+       
+        // Add first additional email field if none exist
+        if (document.getElementById('emailContainer').children.length === 0) {
+          addEmailField();
+        }
+      }
+    }
+
+    function addEmailField() {
+      const container = document.getElementById('emailContainer');
+      emailFieldCounter++;
+     
+      const emailDiv = document.createElement('div');
+      emailDiv.className = 'flex items-center space-x-2';
+      emailDiv.id = `emailField_${emailFieldCounter}`;
+     
+      emailDiv.innerHTML = `
+        <input 
+          type="email" 
+          id="additionalEmail_${emailFieldCounter}" 
+          placeholder="Additional Email Address" 
+          class="flex-1 input-field rounded-xl p-3 text-sm"
+          oninput="validateEmailField(this)"
+        >
+        <button 
+          type="button" 
+          onclick="removeEmailField('emailField_${emailFieldCounter}')" 
+          class="text-red-500 hover:text-red-700 font-bold text-xl px-2"
+          title="Remove this email"
+        >
+          ×
+        </button>
+      `;
+     
+      container.appendChild(emailDiv);
+     
+      // Focus on the new field
+      document.getElementById(`additionalEmail_${emailFieldCounter}`).focus();
+    }
+
+    function removeEmailField(fieldId) {
+      const field = document.getElementById(fieldId);
+      if (field) {
+        field.remove();
+      }
+     
+      // If no more additional emails, hide the section
+      const container = document.getElementById('emailContainer');
+      if (container.children.length === 0) {
+        toggleAdditionalEmails();
+      }
+    }
+
+    function validateEmailField(input) {
+      const email = input.value.trim();
+     
+      if (email === '') {
+        input.style.borderColor = '#e5e7eb';
+        return;
+      }
+     
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (emailRegex.test(email)) {
+        input.style.borderColor = '#10b981';
+        input.style.backgroundColor = '#f0fdf4';
+      } else {
+        input.style.borderColor = '#ef4444';
+        input.style.backgroundColor = '#fef2f2';
+      }
+    }
+
+    function getAllEmailAddresses() {
+      const emails = [];
+     
+      // Get primary email
+      const primaryEmail = document.getElementById('email').value.trim();
+      if (primaryEmail) {
+        emails.push(primaryEmail);
+      }
+     
+      // Get additional emails
+      const additionalInputs = document.querySelectorAll('[id^="additionalEmail_"]');
+      additionalInputs.forEach(input => {
+        const email = input.value.trim();
+        if (email) {
+          emails.push(email);
+        }
+      });
+     
+      return emails;
+    }
+
+    function validateAllEmails() {
+      const emails = getAllEmailAddresses();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+     
+      const validEmails = [];
+      const invalidEmails = [];
+     
+      emails.forEach(email => {
+        if (emailRegex.test(email)) {
+          validEmails.push(email);
+        } else {
+          invalidEmails.push(email);
+        }
+      });
+     
+      return {
+        valid: validEmails,
+        invalid: invalidEmails,
+        total: emails.length
+      };
+    }
+
+    // Form Validation
+    function validateForm() {
+      const shipmentType = document.querySelector('input[name="shipmentType"]:checked')?.value;
+      const originCity = document.getElementById('originCity').value;
+      const originProvince = document.getElementById('originProvince').value;
+      const destinationCity = document.getElementById('destinationCity').value;
+      const destinationProvince = document.getElementById('destinationProvince').value;
+      const shipWeight = document.getElementById('shipWeight').value;
+      const commodity = document.getElementById('commodity').value;
+      const fullName = document.getElementById('fullName').value;
+      const email = document.getElementById('email').value;
+      const phone = document.getElementById('phone').value;
+     
+      if (!shipmentType) {
+        showNotification('Please select a shipment type', 'error');
+        return false;
+      }
+      if (!originCity || !originProvince) {
+        showNotification('Please enter origin city and province', 'error');
+        return false;
+      }
+      if (!destinationCity || !destinationProvince) {
+        showNotification('Please enter destination city and province', 'error');
+        return false;
+      }
+      if (!shipWeight || shipWeight <= 0) {
+        showNotification('Please enter a valid ship weight', 'error');
+        return false;
+      }
+      if (!commodity.trim()) {
+        showNotification('Please enter a commodity description', 'error');
+        return false;
+      }
+      if (!fullName.trim()) {
+        showNotification('Please enter your full name', 'error');
+        return false;
+      }
+      // Validate all email addresses
+      const emailValidation = validateAllEmails();
+      if (emailValidation.total === 0) {
+        showNotification('Please enter at least one email address', 'error');
+        return false;
+      }
+      if (emailValidation.invalid.length > 0) {
+        showNotification(`Please fix invalid email addresses: ${emailValidation.invalid.join(', ')}`, 'error');
+        return false;
+      }
+      if (!phone.trim()) {
+        showNotification('Please enter your phone number', 'error');
+        return false;
+      }
+     
+      return true;
+    }
+
+    // Customer Functions
+    function validateCustomerNumber(loadedTariff = null) {
+      const customerNumber = document.getElementById('customerNumber').value.trim();
+      const validationDiv = document.getElementById('customerValidation');
+      
+      validatedCustomerTariff = null;
+
+      if (!customerNumber) {
+        validationDiv.innerHTML = '';
+        return;
+      }
+     
+      // Check if the customer exists in our main customer database
+      const customer = customerDatabase.find(c => c.number.toUpperCase() === customerNumber.toUpperCase());
+     
+      if (customer) {
+        validationDiv.innerHTML = '<span class="text-green-600">✓ Valid customer</span>';
+        // Use the tariff from the customer database, or the loaded tariff if available.
+        validatedCustomerTariff = loadedTariff || customer.tariff; 
+       
+        showNotification('Customer validated successfully!', 'success');
+      } else {
+        validationDiv.innerHTML = '<span class="text-red-600">✗ Customer number not found</span>';
+      }
+      updateQuote();
+    }
+
+    // Dimension Functions
+    function calculateCubicFeet() {
+      const dimensionRows = document.querySelectorAll('#dimensionContainer .dimension-row');
+      let totalCubicFeet = 0;
+     
+      dimensionRows.forEach(row => {
+        const inputs = row.querySelectorAll('.dimension-input');
+        const pieces = parseFloat(inputs[0].value) || 0;
+        const length = parseFloat(inputs[1].value) || 0;
+        const width = parseFloat(inputs[2].value) || 0;
+        const height = parseFloat(inputs[3].value) || 0;
+       
+        if (pieces > 0 && length > 0 && width > 0 && height > 0) {
+          const cubicInches = length * width * height * pieces;
+          const cubicFeet = cubicInches / 1728;
+          totalCubicFeet += cubicFeet;
+        }
+      });
+     
+      document.getElementById('cubicFeet').value = totalCubicFeet.toFixed(2);
+     
+      // Show/hide linear feet warning
+      const lfWarning = document.getElementById('lfWarning');
+      if (totalCubicFeet > 500) {
+        lfWarning.classList.remove('hidden');
+      } else {
+        lfWarning.classList.add('hidden');
+      }
+     
+      // Update quote when cubic feet changes
+      updateQuote();
+    }
+
+    function addDimensionRow() {
+      const container = document.getElementById('dimensionContainer');
+     
+      if (container.children.length >= 10) {
+        showNotification('Maximum of 10 packages allowed', 'warning');
+        return;
+      }
+     
+      const div = document.createElement('div');
+      div.className = 'dimension-row grid grid-cols-6 gap-2 items-center';
+      div.innerHTML = `
+        <input type="number" placeholder="1" class="dimension-input input-field rounded-lg p-3 text-center" min="1" oninput="calculateCubicFeet()">
+        <input type="number" placeholder="L" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+        <input type="number" placeholder="W" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+        <input type="number" placeholder="H" class="dimension-input input-field rounded-lg p-3 text-center" min="0.1" step="0.1" oninput="calculateCubicFeet()">
+        <select class="dimension-unit input-field rounded-lg p-3 text-sm">
+          <option value="SKD">SKD</option>
+          <option value="BDL">BDL</option>
+          <option value="CRT">CRT</option>
+          <option value="ITM">ITM</option>
+        </select>
+        <button type="button" onclick="removeDimensionRow(this)" class="text-red-500 hover:text-red-700 font-bold text-xl">×</button>
+      `;
+      container.appendChild(div);
+     
+      // Focus on the pieces field of the newly added row
+      const newPiecesInput = div.querySelector('.dimension-input');
+      newPiecesInput.focus();
+     
+      // Update remove button states
+      updateRemoveButtons();
+    }
+
+    function removeDimensionRow(button) {
+      const container = document.getElementById('dimensionContainer');
+      if (container.children.length > 1) {
+        button.closest('.dimension-row').remove();
+        calculateCubicFeet();
+        updateRemoveButtons();
+      }
+    }
+
+    function updateRemoveButtons() {
+      const container = document.getElementById('dimensionContainer');
+      const removeButtons = container.querySelectorAll('button');
+     
+      removeButtons.forEach((btn, index) => {
+        btn.disabled = container.children.length <= 1;
+        btn.style.opacity = btn.disabled ? '0.3' : '1';
+      });
+    }
+
+    // Service Functions
+    function toggleAllServices() {
+      const servicesDiv = document.getElementById('all-services');
+      const arrow = document.getElementById('services-arrow');
+     
+      if (servicesDiv.classList.contains('hidden')) {
+        servicesDiv.classList.remove('hidden');
+        arrow.style.transform = 'rotate(180deg)';
+      } else {
+        servicesDiv.classList.add('hidden');
+        arrow.style.transform = 'rotate(0deg)';
+      }
+    }
+
+    function toggleLinearFeet() {
+      const lfContent = document.getElementById('linear-feet-content');
+      const arrow = document.getElementById('lf-arrow');
+     
+      if (lfContent.classList.contains('hidden')) {
+        lfContent.classList.remove('hidden');
+        arrow.style.transform = 'rotate(180deg)';
+      } else {
+        lfContent.classList.add('hidden');
+        arrow.style.transform = 'rotate(0deg)';
+      }
+    }
+
+    // --- NEW: Internal Notes Toggle Function ---
+    function toggleInternalNotes() {
+        const content = document.getElementById('internalNotes-content');
+        const arrow = document.getElementById('internalNotes-arrow');
+        if (content.classList.contains('hidden')) {
+            content.classList.remove('hidden');
+            arrow.style.transform = 'rotate(180deg)';
+        } else {
+            content.classList.add('hidden');
+            arrow.style.transform = 'rotate(0deg)';
+        }
+    }
+
+    function updateServices() {
+      selectedServices = Array.from(document.querySelectorAll('input[name="services"]:checked')).map(cb => cb.value);
+     
+      // Update service card styling
+      document.querySelectorAll('input[name="services"]').forEach(input => {
+        const card = input.closest('.service-card');
+        if (input.checked) {
+          card.classList.add('selected');
+        } else {
+          card.classList.remove('selected');
+        }
+      });
+     
+      updateQuote();
+    }
+
+    // Quote Calculation Functions
+    function getDistanceMultiplier(originProvince, destinationProvince) {
+      if (!originProvince || !destinationProvince) return 1.0;
+     
+      const key = `${originProvince}-${destinationProvince}`;
+      return distanceMultipliers[key] || distanceMultipliers['default'];
+    }
+
+    function calculateRatedWeight() {
+      const lfUsed = parseFloat(document.getElementById('linearFeetInput').value) || 0;
+      const ratePerLF = parseFloat(document.getElementById('ratePerLF').value) || 1000;
+
+      if (lfUsed > 0) {
+        return Math.round(lfUsed * ratePerLF);
+      }
+
+      const shipWeight = parseFloat(document.getElementById('shipWeight').value) || 0;
+      const cubicFeet = parseFloat(document.getElementById('cubicFeet').value) || 0;
+      const density = parseFloat(document.getElementById('densityFactor').value) || 10;
+
+      const cubicWeight = cubicFeet * density;
+      const ratedWeight = Math.max(shipWeight, cubicWeight);
+     
+      return Math.round(ratedWeight);
+    }
+
+    function calculateQuote() {
+      const shipWeight = parseFloat(document.getElementById('shipWeight').value) || 0;
+      const ratedWeight = calculateRatedWeight(); // Get the calculated rated weight
+      const cubicFeet = parseFloat(document.getElementById('cubicFeet').value) || 0;
+      const originProvince = document.getElementById('originProvince').value;
+      const destinationProvince = document.getElementById('destinationProvince').value;
+     
+      // Linear Feet values
+      const lfUsed = parseFloat(document.getElementById('linearFeetInput').value) || 0;
+      const ratePerLF = parseFloat(document.getElementById('ratePerLF').value) || 1000;
+     
+      if (shipWeight <= 0) return null;
+     
+      // Priority 1: Rate Lock (highest priority)
+      if (isRateLocked && savedManualData && Object.keys(savedManualData).length > 0) {
+        return savedManualData;
+      }
+     
+      // Priority 2: Manual Override
+      if (isManualOverride && manualQuoteData && Object.keys(manualQuoteData).length > 0) {
+        return manualQuoteData;
+      }
+     
+      // Priority 3: Standard calculation with tariff adjustments
+      let baseRatePerLb = 0.85;
+      let baseRatePerCubicFt = 12.50;
+      let appliedTariff = 'Standard Rate';
+      let tariffCodeUsed = 'STANDARD';
+      let usingLinearFeet = false;
+     
+      const tariffMap = { 'tariff1': 'TARIFF1', 'tariff2': 'TARIFF2', 'tariff3': 'TARIFF3' };
+      const customerTariffCode = validatedCustomerTariff ? tariffMap[validatedCustomerTariff] : null;
+
+      // New Tariff Logic
+      if (generalTariffOverride && generalTariffRates[generalTariffOverride]) {
+        // Priority 3a: General Tariff Override
+        const tariff = generalTariffRates[generalTariffOverride];
+        baseRatePerLb = tariff.baseRatePerLb;
+        baseRatePerCubicFt = tariff.baseRatePerCubicFt;
+        appliedTariff = tariff.name;
+        tariffCodeUsed = generalTariffOverride;
+      } else if (customerTariffCode && generalTariffRates[customerTariffCode]) {
+        // Priority 3b: Customer Assigned Tariff
+        const tariff = generalTariffRates[customerTariffCode];
+        baseRatePerLb = tariff.baseRatePerLb;
+        baseRatePerCubicFt = tariff.baseRatePerCubicFt;
+        appliedTariff = `Customer Tariff (${customerTariffCode})`;
+        tariffCodeUsed = customerTariffCode;
+      }
+      // Else: Fallback to standard rates (already initialized)
+
+      let freight;
+     
+      // Linear Feet pricing logic
+      if (lfUsed > 0) {
+        freight = lfUsed * ratePerLF;
+        usingLinearFeet = true;
+        appliedTariff = appliedTariff + ' (Linear Feet)';
+      } else {
+        freight = Math.max(ratedWeight * baseRatePerLb, cubicFeet * baseRatePerCubicFt);
+      }
+     
+      // Apply distance multiplier
+      const distanceMultiplier = getDistanceMultiplier(originProvince, destinationProvince);
+      freight *= distanceMultiplier;
+     
+      // Fuel surcharge (18.5%)
+      const fuelSurcharge = freight * (DEFAULT_FUEL_SURCHARGE_PERCENT / 100);
+     
+      // Create service charge items
+      const serviceChargeItems = selectedServices.map(name => ({
+        name: name,
+        amount: 15.50
+      }));
+     
+      // Calculate total service charges
+      const serviceCharges = serviceChargeItems.reduce((sum, item) => sum + item.amount, 0);
+     
+      // Subtotal
+      const subtotal = freight + fuelSurcharge + serviceCharges;
+     
+      // Total (no tax calculated here)
+      const total = subtotal;
+     
+      // CWT Rate
+      const cwtRate = ratedWeight > 0 ? (freight / ratedWeight) * 100 : 0;
+     
+      return {
+        freight: freight.toFixed(2),
+        fuelSurcharge: fuelSurcharge.toFixed(2),
+        fuelSurchargePercent: DEFAULT_FUEL_SURCHARGE_PERCENT.toFixed(1),
+        serviceCharges: serviceCharges.toFixed(2),
+        serviceChargeItems: serviceChargeItems,
+        subtotal: subtotal.toFixed(2),
+        total: total.toFixed(2),
+        cwtRate: cwtRate.toFixed(2),
+        distanceMultiplier: distanceMultiplier.toFixed(2),
+        customerTariff: validatedCustomerTariff,
+        appliedTariff: appliedTariff,
+        tariffCodeUsed: tariffCodeUsed,
+        generalTariffOverride: generalTariffOverride,
+        usingLinearFeet: usingLinearFeet,
+        lfUsed: lfUsed > 0 ? lfUsed.toFixed(1) : null,
+        ratePerLF: ratePerLF
+      };
+    }
+
+    function updateQuote() {
+      // Only update quote reference, don't show full quote details
+      updateQuoteReference();
+     
+      // Keep the quote panel in its initial state until Generate Quote is clicked
+      const quoteContent = document.getElementById('quoteContent');
+      const quoteActions = document.getElementById('quoteActions');
+     
+      // Always keep the initial state - only show quote after Generate Quote is clicked
+      if (!quoteData || !quoteData.total) {
+        quoteContent.innerHTML = `
+          <div class="text-center text-gray-500 py-8">
+            <div class="text-4xl mb-4">📋</div>
+            <p>Fill out the form to see the quote</p>
+          </div>
+        `;
+        quoteActions.classList.add('hidden');
+      }
+    }
+   
+    // Final Quote Generation
+    function generateFinalQuote() {
+      if (!validateForm()) {
+        return;
+      }
+     
+      const quote = calculateQuote();
+      if (!quote) {
+        showNotification('Please enter ship weight to generate quote', 'error');
+        return;
+      }
+     
+      // Store quote data globally
+      quoteData = {
+        ...quote,
+        customerInfo: {
+          name: document.getElementById('customerName').value,
+          number: document.getElementById('customerNumber').value,
+          contactFullName: document.getElementById('fullName').value,
+          email: document.getElementById('email').value,
+          phone: document.getElementById('phone').value,
+          company: document.getElementById('company').value
+        },
+        shipmentInfo: {
+          type: document.querySelector('input[name="shipmentType"]:checked').value,
+          originAddress: document.getElementById('originAddress').value,
+          originCity: document.getElementById('originCity').value,
+          originProvince: document.getElementById('originProvince').value,
+          originPostal: document.getElementById('originPostal').value,
+          destinationAddress: document.getElementById('destinationAddress').value,
+          destinationCity: document.getElementById('destinationCity').value,
+          destinationProvince: document.getElementById('destinationProvince').value,
+          destinationPostal: document.getElementById('destinationPostal').value,
+          shipWeight: Math.round(parseFloat(document.getElementById('shipWeight').value) || 0),
+          ratedWeight: calculateRatedWeight(),
+          weightUnit: document.getElementById('weightUnit').value,
+          commodity: document.getElementById('commodity').value,
+          cubicFeet: document.getElementById('cubicFeet').value
+        },
+        services: selectedServices,
+        specialInstructions: document.getElementById('specialInstructions').value,
+        internalNotes: document.getElementById('internalNotes').value,
+        quoteNumber: currentQuoteNumber,
+        quoteDate: getCurrentDate()
+      };
+     
+      // Update the General Tariff Override field with the applied tariff
+      document.getElementById('generalTariff').value = quote.tariffCodeUsed || 'STANDARD';
+      validateTariffSelection();
+
+      // Now display the full quote in the panel
+      displayGeneratedQuote();
+     
+      showNotification('Quote generated successfully!', 'success');
+    }
+
+    function displayGeneratedQuote() {
+      const quoteContent = document.getElementById('quoteContent');
+      const quoteActions = document.getElementById('quoteActions');
+     
+      // Add animation to quote panel
+      const quotePanel = document.getElementById('quotePanel');
+      quotePanel.classList.add('quote-update-animation');
+      setTimeout(() => {
+        quotePanel.classList.remove('quote-update-animation');
+      }, 500);
+     
+      // Calculate total pieces from dimension rows
+      const dimensionRows = document.querySelectorAll('#dimensionContainer .dimension-row');
+      let totalPieces = 0;
+     
+      dimensionRows.forEach(row => {
+        const piecesInput = row.querySelector('.dimension-input');
+        const pieces = parseFloat(piecesInput.value) || 0;
+        totalPieces += pieces;
+      });
+
+      quoteContent.innerHTML = `
+        <div class="bg-white rounded-xl p-4 shadow-sm">
+          <h4 class="font-bold text-gray-800 mb-3">Shipment Summary</h4>
+          <div class="text-sm space-y-1">
+            <div><span class="text-gray-600">From:</span> <span class="font-medium">${quoteData.shipmentInfo.originCity || 'N/A'}, ${quoteData.shipmentInfo.originProvince || 'N/A'}</span></div>
+            <div><span class="text-gray-600">To:</span> <span class="font-medium">${quoteData.shipmentInfo.destinationCity || 'N/A'}, ${quoteData.shipmentInfo.destinationProvince || 'N/A'}</span></div>
+            <div><span class="text-gray-600">Ship Wt:</span> <span class="font-medium">${quoteData.shipmentInfo.shipWeight} ${quoteData.shipmentInfo.weightUnit}</span></div>
+            <div class="bg-blue-100 rounded p-1"><span class="text-gray-600">Rated Wt:</span> <span class="font-medium">${quoteData.shipmentInfo.ratedWeight} ${quoteData.shipmentInfo.weightUnit}</span> <span class="ml-2 bg-blue-200 text-blue-800 text-xs px-2 py-1 rounded-full">Billed Weight</span></div>
+            <div><span class="text-gray-600">Total Pieces:</span> <span class="font-medium">${totalPieces > 0 ? totalPieces : 'N/A'}</span></div>
+          </div>
+        </div>
+       
+        ${quoteData.usingLinearFeet ? `
+        <div class="bg-blue-50 rounded-xl p-4 shadow-sm border border-blue-200">
+          <h4 class="font-bold text-gray-800 mb-3 flex items-center">
+            <span class="text-blue-600 mr-2">📏</span>
+            Linear Feet
+            <span class="ml-2 bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full">Using LF pricing</span>
+          </h4>
+          <div class="text-sm space-y-1">
+            <div><span class="text-gray-600">LF used:</span> <span class="font-medium">${quoteData.lfUsed}</span></div>
+          </div>
+        </div>
+        ` : ''}
+       
+        <div class="bg-white rounded-xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h4 class="font-bold text-gray-800">Cost Breakdown</h4>
+            <label class="flex items-center space-x-2 cursor-pointer">
+              <div class="relative">
+                <input 
+                  type="checkbox" 
+                  id="manualOverrideToggle" 
+                  class="sr-only" 
+                  ${isManualOverride ? 'checked' : ''}
+                  onchange="toggleManualOverride()"
+                >
+                <div class="toggle-switch w-11 h-6 bg-gray-200 rounded-full shadow-inner transition-colors duration-200 ease-in-out">
+                  <div class="toggle-dot absolute w-4 h-4 bg-white rounded-full shadow-md transform transition-transform duration-200 ease-in-out translate-x-1 translate-y-1"></div>
+                </div>
+              </div>
+              <span class="text-sm font-medium text-gray-700">Manual Override</span>
+            </label>
+          </div>
+         
+          <!-- Manual Override Active Notice -->
+          <div id="manualOverrideNotice" class="${isManualOverride ? '' : 'hidden'} bg-yellow-100 border border-yellow-400 rounded-lg p-3 mb-4">
+            <div class="flex items-center space-x-2">
+              <span class="text-yellow-600 text-lg">⚠️</span>
+              <span class="font-bold text-yellow-800">MANUAL OVERRIDE ACTIVE</span>
+            </div>
+            <div class="text-sm text-yellow-700 mt-1">Click on dollar amounts to edit them directly</div>
+          </div>
+         
+          <div class="space-y-2 text-sm">
+            <div class="flex justify-between items-center">
+                <span class="text-gray-600">Freight:</span>
+                <div>
+                    <span id="freightDisplay" class="font-medium" onclick="editField('freight')">$${quoteData.freight}</span>
+                    <span class="text-gray-500 text-xs ml-2 ${isManualOverride ? '' : 'hidden'}">(<span id="cwtRateDisplay" class="font-medium" onclick="editField('cwtRate')">$${quoteData.cwtRate}</span> Rate/CWT)</span>
+                </div>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-600">Fuel Surcharge (<span id="fuelSurchargePercentDisplay" onclick="editField('fuelSurchargePercent')">${quoteData.fuelSurchargePercent}</span>%):</span>
+              <span id="fuelSurchargeDisplay" class="font-medium">$${quoteData.fuelSurcharge}</span>
+            </div>
+            ${quoteData.serviceChargeItems && quoteData.serviceChargeItems.length > 0 ? `
+            <div class="border-t pt-2 mt-2">
+              <div class="text-gray-600 font-medium mb-1">Service Charges:</div>
+              ${quoteData.serviceChargeItems.map((item, index) => `
+                <div class="flex justify-between ml-4 text-xs">
+                  <span class="text-gray-500">${item.name}:</span>
+                  <span id="serviceCharge_${index}" class="font-medium" onclick="editServiceCharge(${index})">$${item.amount.toFixed(2)}</span>
+                </div>
+              `).join('')}
+            </div>
+            ` : ''}
+
+          </div>
+         
+          <div class="border-t pt-3 mt-3">
+            <div class="space-y-2 text-sm">
+              <div class="flex justify-between">
+                <span class="text-gray-600">Subtotal:</span>
+                <span class="font-medium">$${quoteData.subtotal}</span>
+              </div>
+              <div class="flex justify-between border-t pt-2 text-lg font-bold text-green-600">
+                <span>Total:</span>
+                <span>$${quoteData.total}</span>
+              </div>
+              <div class="text-xs text-gray-500 mt-2 italic">
+                * Applicable taxes will be added at time of invoicing
+              </div>
+            </div>
+          </div>
+         
+          <!-- Manual Override Action Buttons -->
+          <div id="manualOverrideActions" class="${isManualOverride ? '' : 'hidden'} mt-4 flex space-x-2">
+            <button onclick="saveManualChanges()" id="saveManualBtn" class="flex-1 bg-orange-600 hover:bg-orange-700 text-white px-3 py-2 rounded-lg text-sm font-semibold">
+              💾 Save Changes
+            </button>
+            <button onclick="resetToOriginal()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white px-3 py-2 rounded-lg text-sm font-semibold">
+              🔄 Reset to Original
+            </button>
+          </div>
+        </div>
+       
+      `;
+     
+      quoteActions.classList.remove('hidden');
+     
+      // Apply editable field styling if manual override is active
+      if (isManualOverride) {
+        setTimeout(() => {
+          enableEditableFields();
+        }, 0);
+      }
+    }
+
+    // Action Functions
+    function downloadPDF() {
+      if (!quoteData || !quoteData.total) {
+        showNotification('Please generate a quote first', 'error');
+        return;
+      }
+     
+      // Create a simple text representation for download
+      const pdfContent = `
+OVERLAND WEST FREIGHT QUOTE
+============================
+
+Quote #: ${quoteData.quoteNumber}
+Date: ${quoteData.quoteDate}
+
+CUSTOMER INFORMATION:
+Customer: ${quoteData.customerInfo.name}
+Company: ${quoteData.customerInfo.company || 'N/A'}
+Contact: ${quoteData.customerInfo.contactFullName}
+Email: ${quoteData.customerInfo.email}
+Phone: ${quoteData.customerInfo.phone}
+
+SHIPMENT DETAILS:
+${quoteData.shipmentInfo.originAddress ? `From Address: ${quoteData.shipmentInfo.originAddress}` : ''}
+From: ${quoteData.shipmentInfo.originCity}, ${quoteData.shipmentInfo.originProvince}
+${quoteData.shipmentInfo.originPostal ? `From Postal: ${quoteData.shipmentInfo.originPostal}` : ''}
+${quoteData.shipmentInfo.destinationAddress ? `To Address: ${quoteData.shipmentInfo.destinationAddress}` : ''}
+To: ${quoteData.shipmentInfo.destinationCity}, ${quoteData.shipmentInfo.destinationProvince}
+${quoteData.shipmentInfo.destinationPostal ? `To Postal: ${quoteData.shipmentInfo.destinationPostal}` : ''}
+Ship Weight: ${quoteData.shipmentInfo.shipWeight} ${quoteData.shipmentInfo.weightUnit}
+Rated Weight: ${quoteData.shipmentInfo.ratedWeight} ${quoteData.shipmentInfo.weightUnit}
+Cubic Feet: ${quoteData.shipmentInfo.cubicFeet}
+Commodity: ${quoteData.shipmentInfo.commodity}
+Shipment Type: ${quoteData.shipmentInfo.type.toUpperCase()}
+${quoteData.usingLinearFeet ? `
+LINEAR FEET DETAILS:
+LF Used: ${quoteData.lfUsed}
+PRICING METHOD: Linear Feet
+` : ''}
+
+COST BREAKDOWN:
+Freight: $${quoteData.freight}
+Fuel Surcharge (${quoteData.fuelSurchargePercent}%): $${quoteData.fuelSurcharge}
+${quoteData.serviceChargeItems && quoteData.serviceChargeItems.length > 0 ? `
+SERVICE CHARGES:
+${quoteData.serviceChargeItems.map(item => `- ${item.name}: $${item.amount.toFixed(2)}`).join('\n')}
+` : ''}
+Subtotal: $${quoteData.subtotal}
+TOTAL: $${quoteData.total}
+
+${quoteData.specialInstructions ? `
+SPECIAL INSTRUCTIONS:
+${quoteData.specialInstructions}
+` : ''}
+
+* Applicable taxes will be added at time of invoicing
+* Rates locked for this quote
+
+Generated by Overland West Rate Quote System
+      `.trim();
+     
+      // Create and download the file
+      const blob = new Blob([pdfContent], { type: 'text/plain' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `OLW_Quote_${quoteData.quoteNumber}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+     
+      showNotification('Quote downloaded successfully!', 'success');
+    }
+
+    function emailQuote() {
+      if (!quoteData || !quoteData.total) {
+        showNotification('Please generate a quote first', 'error');
+        return;
+      }
+     
+      const emailAddresses = getAllEmailAddresses();
+      if (emailAddresses.length === 0) {
+        showNotification('No email addresses found', 'error');
+        return;
+      }
+     
+      // Simulate email sending
+      showNotification('Email functionality would be implemented here', 'info');
+     
+      // In a real application, this would send the quote via email
+      console.log('Sending quote to:', emailAddresses);
+      console.log('Quote data:', quoteData);
+    }
+
+    function startNewQuote() {
+      // Show the new quote options modal
+      document.getElementById('newQuoteModal').classList.remove('hidden');
+     
+      // Ensure all modal buttons are enabled (fallback for rate lock scenario)
+      const modalButtons = document.querySelectorAll('#newQuoteModal button');
+      modalButtons.forEach(button => {
+        button.disabled = false;
+        button.style.opacity = '1';
+        button.style.cursor = 'pointer';
+      });
+    }
+
+    function newQuoteOption(option) {
+      const modal = document.getElementById('newQuoteModal');
+      modal.classList.add('hidden');
+     
+      if (option === 'cancel') {
+        return; // Do nothing, just close modal
+      }
+     
+      if (option === 'fresh') {
+        // Start completely fresh
+        clearAllFormData();
+        currentQuoteNumber = null;
+        quoteData = {};
+       
+        // Reset quote panel to initial state
+        const quoteContent = document.getElementById('quoteContent');
+        const quoteActions = document.getElementById('quoteActions');
+       
+        quoteContent.innerHTML = `
+          <div class="text-center text-gray-500 py-8">
+            <div class="text-4xl mb-4">📋</div>
+            <p>Fill out the form to see the quote</p>
+          </div>
+        `;
+        quoteActions.classList.add('hidden');
+       
+        showNotification('Ready for new quote!', 'success');
+      } else if (option === 'retain') {
+        // Retain customer information only
+        const customerInfo = {
+          customerName: document.getElementById('customerName').value,
+          customerNumber: document.getElementById('customerNumber').value,
+          fullName: document.getElementById('fullName').value,
+          email: document.getElementById('email').value,
+          phone: document.getElementById('phone').value,
+          company: document.getElementById('company').value
+        };
+       
+        // Get additional emails
+        const additionalEmails = [];
+        const additionalInputs = document.querySelectorAll('[id^="additionalEmail_"]');
+        additionalInputs.forEach(input => {
+          if (input.value.trim()) {
+            additionalEmails.push(input.value.trim());
+          }
+        });
+       
+        // Clear all form data
+        clearAllFormData();
+       
+        // Restore customer information
+        document.getElementById('customerName').value = customerInfo.customerName;
+        document.getElementById('customerNumber').value = customerInfo.customerNumber;
+        if (customerInfo.customerNumber) {
+            validateCustomerNumber();
+        }
+
+        document.getElementById('fullName').value = customerInfo.fullName;
+        document.getElementById('email').value = customerInfo.email;
+        document.getElementById('phone').value = customerInfo.phone;
+        document.getElementById('company').value = customerInfo.company;
+       
+        // Restore additional emails
+        if (additionalEmails.length > 0) {
+          toggleAdditionalEmails(); // Show additional emails section
+          additionalEmails.forEach(email => {
+            addEmailField();
+            const lastEmailField = document.querySelector('[id^="additionalEmail_"]:last-of-type');
+            if (lastEmailField) {
+              lastEmailField.value = email;
+            }
+          });
+        }
+       
+        // Reset quote-related data
+        currentQuoteNumber = null;
+        quoteData = {};
+       
+        // Reset quote panel to initial state
+        const quoteContent = document.getElementById('quoteContent');
+        const quoteActions = document.getElementById('quoteActions');
+       
+        quoteContent.innerHTML = `
+          <div class="text-center text-gray-500 py-8">
+            <div class="text-4xl mb-4">📋</div>
+            <p>Fill out the form to see the quote</p>
+          </div>
+        `;
+        quoteActions.classList.add('hidden');
+       
+        showNotification('New quote started with customer info retained!', 'success');
+      }
+    }
+  </script>
+</body>
+</html>
+
